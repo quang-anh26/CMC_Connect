@@ -833,6 +833,19 @@ public class GroupService {
 
     private Map<String, Object> postResponse(GroupPost post, Long viewerId) {
         GroupReaction viewerReaction = reactionRepository.findByPostPostIdAndUserUserId(post.getPostId(), viewerId).orElse(null);
+        List<GroupReaction> reactions = reactionRepository.findByPostPostId(post.getPostId());
+        Map<String, Long> reactionCounts = new LinkedHashMap<>();
+        for (GroupReaction reaction : reactions) {
+            String reactionType = reaction.getReactionType() == null ? "LIKE" : reaction.getReactionType();
+            reactionCounts.merge(reactionType, 1L, Long::sum);
+        }
+        List<Map<String, Object>> reactionSummary = new ArrayList<>();
+        reactionCounts.forEach((reactionType, count) -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("reactionType", reactionType);
+            item.put("count", count);
+            reactionSummary.add(item);
+        });
         List<Map<String, Object>> comments = commentRepository.findByPostPostIdOrderByCreatedAtAsc(post.getPostId()).stream()
                 .map(comment -> commentResponse(comment, viewerId)).toList();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -846,7 +859,8 @@ public class GroupService {
         result.put("mediaUrl", mediaUrl); result.put("mediaType", post.getMediaType()); result.put("status", post.getStatus());
         result.put("postType", post.getPostType());
         result.put("pinned", post.isPinned()); result.put("createdAt", post.getCreatedAt());
-        result.put("reactionCount", reactionRepository.countByPostPostId(post.getPostId()));
+        result.put("reactionCount", reactions.size());
+        result.put("reactionSummary", reactionSummary);
         result.put("viewerReaction", viewerReaction == null ? null : viewerReaction.getReactionType());
         result.put("comments", comments);
         pollRepository.findByPostPostId(post.getPostId()).ifPresent(poll -> result.put("poll", pollResponse(poll, viewerId)));

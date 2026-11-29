@@ -7,6 +7,29 @@
 .ev-ended { background: var(--surface-2); color: var(--muted); }
 @keyframes ev-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 .ev-hint { display: flex; align-items: center; gap: 8px; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--blue-soft); color: var(--text); font-size: 13px; }
+.modal-backdrop.event-edit-backdrop {
+  z-index: 110;
+  background: rgba(5, 10, 18, .62);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.form-grid input.event-cover-file-input {
+  color: transparent;
+}
+.form-grid input.event-cover-file-input::file-selector-button {
+  color: var(--text);
+}
+.form-grid input.event-cover-file-input.has-selection {
+  color: var(--text);
+}
+.event-cancel-backdrop { z-index: 130; background: rgba(5, 10, 18, .52); }
+.event-cancel-modal { width: min(440px, 100%); }
+.event-cancel-content { display: flex; align-items: flex-start; gap: 14px; padding: 22px; color: var(--text); }
+.event-cancel-icon { width: 42px; height: 42px; flex: 0 0 42px; display: grid; place-items: center; border-radius: 50%; background: var(--red-soft); color: var(--red); }
+.event-cancel-content p { margin: 2px 0 0; font-size: 14px; line-height: 1.6; }
+.event-cancel-content strong { overflow-wrap: anywhere; }
+.event-cancel-modal .modal-actions { padding: 14px 22px; }
+.event-cancel-modal .button-danger { min-width: 140px; }
 
 /* ===== Diễn đàn: tài liệu đính kèm ===== */
 .fo-attach { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }

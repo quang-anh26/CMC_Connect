@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Icon } from "./Icon"
+import PostReactionIcon from "./PostReactionIcon"
 import { Avatar, Button, Modal, useToast } from "./ui"
 import { storyApi } from "../api/storyApi"
 import { getApiErrorMessage } from "../utils/apiError"
@@ -191,7 +192,7 @@ export function StoryViewer({ groups, startStory, meId, onClose, onDeleted, onVi
           <div className="story-reactions">
             {STORY_REACTIONS.map((r) => (
               <button key={r.type} type="button" title={r.label} className={interaction?.viewerReaction === r.type ? "active" : ""} onClick={() => react(r.type)}>
-                {r.emoji}{counts[r.type] > 0 && <small>{counts[r.type]}</small>}
+                <PostReactionIcon type={r.type} size={24} />{counts[r.type] > 0 && <small>{counts[r.type]}</small>}
               </button>
             ))}
           </div>

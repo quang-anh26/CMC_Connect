@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { Icon } from "./Icon"
+import PostReactionIcon from "./PostReactionIcon"
 import { Avatar, Button, Modal, useToast } from "./ui"
 import { feedApi } from "../api/feedApi"
 import { savedApi } from "../api/savedApi"
@@ -18,25 +19,85 @@ export const PRIVACY = {
 }
 
 export const POST_REACTIONS = [
-  { type: "LIKE", label: "Thích", emoji: "👍" },
-  { type: "LOVE", label: "Yêu thích", emoji: "❤️" },
-  { type: "HAHA", label: "Haha", emoji: "😂" },
-  { type: "WOW", label: "Wow", emoji: "😮" },
-  { type: "ANGRY", label: "Phẫn nộ", emoji: "😡" },
+  { type: "LIKE", label: "Thích" },
+  { type: "LOVE", label: "Yêu thích" },
+  { type: "HAHA", label: "Haha" },
+  { type: "WOW", label: "Wow" },
+  { type: "ANGRY", label: "Phẫn nộ" },
 ]
 
-function ReactionIcons({ reactions = [] }) {
+export function ReactionIcons({ reactions = [] }) {
   return (
     <span className="post-reaction-summary" aria-label="Các biểu cảm đã được thả">
       {reactions.map((reaction) => {
         const knownReaction = POST_REACTIONS.find((item) => item.type === reaction.reactionType)
         return (
           <span key={reaction.reactionType} title={`${reaction.count} ${knownReaction?.label || reaction.reactionType}`}>
-            {knownReaction?.emoji || "👍"}
+            <PostReactionIcon type={knownReaction?.type || reaction.reactionType} size={19} />
           </span>
         )
       })}
     </span>
+  )
+}
+
+export function PostReactionControl({
+  selectedReaction,
+  active = Boolean(selectedReaction),
+  disabled = false,
+  reacting = false,
+  onReact,
+  pickerOpen,
+  onPickerOpenChange,
+  showPicker = true,
+}) {
+  const [internalPickerOpen, setInternalPickerOpen] = useState(false)
+  const isPickerOpen = pickerOpen ?? internalPickerOpen
+  const canHoverForReactions = typeof window !== "undefined"
+    && window.matchMedia?.("(hover: hover)").matches
+
+  const setPicker = (open) => {
+    setInternalPickerOpen(open)
+    onPickerOpenChange?.(open)
+  }
+  const chooseReaction = (type) => {
+    onReact(type)
+    setPicker(false)
+  }
+  const reactFromButton = () => {
+    if (showPicker && !canHoverForReactions) {
+      setPicker(!isPickerOpen)
+      return
+    }
+    chooseReaction(selectedReaction?.type || "LOVE")
+  }
+
+  return (
+    <div
+      className="post-reaction-control"
+      onMouseEnter={() => showPicker && canHoverForReactions && setPicker(true)}
+      onMouseLeave={() => showPicker && canHoverForReactions && setPicker(false)}
+    >
+      <button
+        type="button"
+        disabled={disabled || reacting}
+        className={active ? "liked" : ""}
+        aria-pressed={active}
+        onClick={reactFromButton}
+      >
+        {selectedReaction ? <PostReactionIcon type={selectedReaction.type} size={21} className="reaction-emoji" /> : <Icon name="heart" />}
+        {selectedReaction?.label || "Yêu thích"}
+      </button>
+      {showPicker && isPickerOpen && (
+        <div className="post-reaction-picker">
+          {POST_REACTIONS.map((reaction) => (
+            <button key={reaction.type} type="button" title={reaction.label} aria-label={reaction.label} disabled={disabled || reacting} onClick={() => chooseReaction(reaction.type)}>
+              <PostReactionIcon type={reaction.type} size={28} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -465,8 +526,6 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
   const mine = String(post.authorId) === String(meId)
   const comments = post.comments || []
   const isVideo = String(post.mediaType).toUpperCase() === "VIDEO"
-  const canHoverForReactions = window.matchMedia("(hover: hover)").matches
-
   useEffect(() => {
     const element = postCopyRef.current
     if (!element || !post.content) return undefined
@@ -658,37 +717,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
         </span>
       </div>
       <div className="post-actions">
-        <div
-          className="post-reaction-control"
-          onMouseEnter={() => canHoverForReactions && setReactionPickerOpen(true)}
-          onMouseLeave={() => canHoverForReactions && setReactionPickerOpen(false)}
-        >
-          <button
-            type="button"
-            disabled={reacting}
-            className={likedByViewer ? "liked" : ""}
-            aria-pressed={likedByViewer}
-            onClick={() => {
-              if (!canHoverForReactions) {
-                setReactionPickerOpen(true)
-                return
-              }
-              react(selectedReaction?.type || "LOVE")
-            }}
-          >
-            {selectedReaction ? <span className="reaction-emoji">{selectedReaction.emoji}</span> : <Icon name="heart" />}
-            {selectedReaction?.label || "Yêu thích"}
-          </button>
-          {reactionPickerOpen && (
-            <div className="post-reaction-picker">
-              {POST_REACTIONS.map((reaction) => (
-                <button key={reaction.type} type="button" title={reaction.label} aria-label={reaction.label} disabled={reacting} onClick={() => react(reaction.type)}>
-                  {reaction.emoji}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <PostReactionControl selectedReaction={selectedReaction} active={likedByViewer} reacting={reacting} onReact={react} pickerOpen={reactionPickerOpen} onPickerOpenChange={setReactionPickerOpen} />
         <button onClick={() => setCommentsModalOpen(true)}>
           <Icon name="comment" />
           Bình luận
@@ -719,7 +748,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
                 <span>{comments.length} bình luận · {post.shareCount || 0} lượt chia sẻ</span>
               </div>
               <div className="post-viewer-actions">
-                <button type="button" disabled={reacting} className={likedByViewer ? "liked" : ""} aria-pressed={likedByViewer} onClick={() => react(selectedReaction?.type || "LOVE")}><Icon name="heart" /> {selectedReaction?.label || "Yêu thích"}</button>
+                <PostReactionControl selectedReaction={selectedReaction} active={likedByViewer} reacting={reacting} onReact={react} showPicker={false} />
                 <button type="button" onClick={() => commentsModalListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon name="comment" /> Bình luận</button>
                 <button type="button" onClick={() => setShareOpen(true)}><Icon name="share" /> Chia sẻ</button>
                 <button type="button" onClick={save}><Icon name="bookmark" /> {post.savedByViewer ? "Đã lưu" : "Lưu"}</button>
@@ -742,7 +771,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
             </header>
             {post.content && <p className="post-viewer-copy">{post.content}</p>}
             <div className="post-viewer-actions">
-              <button type="button" disabled={reacting} className={likedByViewer ? "liked" : ""} aria-pressed={likedByViewer} onClick={() => react(selectedReaction?.type || "LOVE")}><Icon name="heart" /> {selectedReaction?.label || "Yêu thích"}</button>
+              <PostReactionControl selectedReaction={selectedReaction} active={likedByViewer} reacting={reacting} onReact={react} showPicker={false} />
               <button type="button" onClick={() => {
                 if (hideCard) viewerCommentsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
                 else { closeViewer(); setCommentsModalOpen(true) }
