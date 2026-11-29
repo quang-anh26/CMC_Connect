@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom"
 import { Icon } from "../components/Icon"
 import { Avatar, Button, EmptyState, ErrorBlock, Loading, Modal, useAsync, useToast } from "../components/ui"
 import { POST_REACTIONS, PostCard, PostCommentSection } from "../components/Posts"
+import PostReactionIcon from "../components/PostReactionIcon"
 import { videoApi } from "../api/videoApi"
 import { feedApi } from "../api/feedApi"
 import { useAuth } from "../context/AuthContext"
@@ -187,9 +188,9 @@ export default function VideoPage() {
               <div className="video-actions">
                 <div className="reaction-control">
                   <button className={picked || v.likedByViewer ? "active-like" : ""} onClick={() => react(c, picked?.type || "LOVE")}>
-                    {picked ? <span className="reaction-emoji">{picked.emoji}</span> : <Icon name="heart" size={18} />}{v.likeCount > 0 ? v.likeCount : ""}
+                    {picked ? <PostReactionIcon type={picked.type} size={22} className="reaction-emoji" /> : <Icon name="heart" size={18} />}{v.likeCount > 0 ? v.likeCount : ""}
                   </button>
-                  <div className="reaction-picker">{POST_REACTIONS.map((r) => <button key={r.type} type="button" title={r.label} onClick={() => react(c, r.type)}>{r.emoji}</button>)}</div>
+                  <div className="reaction-picker">{POST_REACTIONS.map((r) => <button key={r.type} type="button" title={r.label} onClick={() => react(c, r.type)}><PostReactionIcon type={r.type} size={28} /></button>)}</div>
                 </div>
                 <button onClick={() => setOpen(open === v.postId ? null : v.postId)}><Icon name="comment" size={18} />{(v.comments || []).length}</button>
                 <button onClick={() => setSharing(c)}><Icon name="share" size={18} />{v.shareCount || 0}</button>

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { Icon } from "../components/Icon"
 import { Avatar, Button, EmptyState, ErrorBlock, Loading, Modal, useToast } from "../components/ui"
-import { POST_REACTIONS } from "../components/Posts"
+import { POST_REACTIONS, PostReactionControl, ReactionIcons } from "../components/Posts"
 import axiosClient from "../api/axiosClient"
 import { groupApi } from "../api/groupApi"
 import { friendApi } from "../api/friendApi"
@@ -161,6 +161,7 @@ export default function GroupDetail({ groupId, commentsOnlyPostId = null, onClos
   const [posting, setPosting] = useState(false)
   const [openComments, setOpenComments] = useState({})
   const [mediaViewerPostId, setMediaViewerPostId] = useState(null)
+  const [reactionPickerPostId, setReactionPickerPostId] = useState(null)
   const commentListRefs = useRef({})
   const [commentDraft, setCommentDraft] = useState({})
   const [replyTo, setReplyTo] = useState(null)
@@ -1177,7 +1178,7 @@ export default function GroupDetail({ groupId, commentsOnlyPostId = null, onClos
                   )
                 }
                 return (
-                  <article className={`post panel${menu === `p${p.postId}` ? " group-post-menu-open" : ""}`} key={p.postId}>
+                  <article className={`post panel${menu === `p${p.postId}` ? " group-post-menu-open" : ""}${String(reactionPickerPostId) === String(p.postId) ? " post-reaction-open" : ""}`} key={p.postId}>
                     {p.pinned && <div className="pinned-label"><Icon name="pin" size={14} /> {p.poll ? "Bình chọn đã ghim" : "Bài viết đã ghim"}</div>}
                     <header className="post-head">
                       <button type="button" className="profile-avatar-link" aria-label={`Mở trang cá nhân của ${p.authorName}`} onClick={() => navigate(`/profile/${p.authorId}`)}><Avatar name={p.authorName} src={p.authorAvatar} /></button>
@@ -1198,9 +1199,19 @@ export default function GroupDetail({ groupId, commentsOnlyPostId = null, onClos
                     {p.content && <div className="post-copy"><p style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{p.content}</p></div>}
                     {p.poll && <PollCard post={p} canVote={isMember} onVote={votePoll} />}
                     {p.mediaUrl && <GroupPostMedia post={p} onOpenPost={() => openPostMedia(p.postId)} onMediaClick={collapsePostReplies} />}
-                    <div className="post-meta"><span><b>♥</b> {p.reactionCount} lượt thích</span><span>{comments.length} bình luận</span></div>
+                    <div className="post-meta">
+                      {(p.reactionCount || 0) > 0 && <span className="post-reaction-count"><ReactionIcons reactions={p.reactionSummary || []} />{p.reactionCount} lượt cảm xúc</span>}
+                      <span>{comments.length} bình luận</span>
+                    </div>
                     <div className="post-actions" style={{ gridTemplateColumns: "repeat(2,1fr)" }}>
-                      <button type="button" className={picked ? "liked" : ""} aria-pressed={Boolean(picked)} disabled={!isMember} onClick={() => react(p, picked?.type || "LIKE")}><Icon name="heart" />Thích</button>
+                      <PostReactionControl
+                        selectedReaction={picked}
+                        active={Boolean(picked)}
+                        disabled={!isMember}
+                        onReact={(type) => react(p, type)}
+                        pickerOpen={String(reactionPickerPostId) === String(p.postId)}
+                        onPickerOpenChange={(open) => setReactionPickerPostId(open ? p.postId : null)}
+                      />
                       <button type="button" onClick={() => openPostComments(p.postId)}><Icon name="comment" />Bình luận</button>
                     </div>
                     {openComments[p.postId] && (mediaViewerPostId === String(p.postId) ? createPortal(
@@ -1227,10 +1238,13 @@ export default function GroupDetail({ groupId, commentsOnlyPostId = null, onClos
                           {p.content && <p className="post-viewer-copy">{p.content}</p>}
                           {p.poll && <div className="group-viewer-poll"><PollCard post={p} canVote={isMember} onVote={votePoll} /></div>}
                           <div className="post-viewer-actions group-comments-actions">
-                            <button type="button" className={picked ? "liked" : ""} aria-pressed={Boolean(picked)} disabled={!isMember} onClick={() => react(p, picked?.type || "LIKE")}><Icon name="heart" />Thích</button>
+                            <PostReactionControl selectedReaction={picked} active={Boolean(picked)} disabled={!isMember} onReact={(type) => react(p, type)} showPicker={false} />
                             <button type="button" onClick={() => commentListRefs.current[p.postId]?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon name="comment" />Bình luận</button>
                           </div>
-                          <div className="post-viewer-stats">♥ {p.reactionCount || 0} lượt thích <span>{comments.length} bình luận</span></div>
+                          <div className="post-viewer-stats">
+                            {(p.reactionCount || 0) > 0 && <span className="post-viewer-reaction-count"><ReactionIcons reactions={p.reactionSummary || []} />{p.reactionCount} lượt cảm xúc</span>}
+                            <span>{comments.length} bình luận</span>
+                          </div>
                           <div className="post-viewer-comments group-viewer-comments" ref={(element) => { commentListRefs.current[p.postId] = element }}>
                             {commentTree.map((comment) => renderComment(comment))}
                             {comments.length === 0 && <p className="post-viewer-empty">Chưa có bình luận nào.</p>}
@@ -1263,9 +1277,12 @@ export default function GroupDetail({ groupId, commentsOnlyPostId = null, onClos
                             {p.content && <p className="post-comments-copy">{p.content}</p>}
                             {p.poll && <PollCard post={p} canVote={isMember} onVote={votePoll} />}
                             {p.mediaUrl && <div className="group-comments-media"><GroupPostMedia post={p} onOpenPost={() => openPostMedia(p.postId)} onMediaClick={collapsePostReplies} /></div>}
-                            <div className="post-viewer-stats">♥ {p.reactionCount || 0} lượt thích <span>{comments.length} bình luận</span></div>
+                            <div className="post-viewer-stats">
+                              {(p.reactionCount || 0) > 0 && <span className="post-viewer-reaction-count"><ReactionIcons reactions={p.reactionSummary || []} />{p.reactionCount} lượt cảm xúc</span>}
+                              <span>{comments.length} bình luận</span>
+                            </div>
                             <div className="post-viewer-actions group-comments-actions">
-                              <button type="button" className={picked ? "liked" : ""} aria-pressed={Boolean(picked)} disabled={!isMember} onClick={() => react(p, picked?.type || "LIKE")}><Icon name="heart" />Thích</button>
+                              <PostReactionControl selectedReaction={picked} active={Boolean(picked)} disabled={!isMember} onReact={(type) => react(p, type)} showPicker={false} />
                               <button type="button" onClick={() => commentListRefs.current[p.postId]?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon name="comment" />Bình luận</button>
                             </div>
                             <div className="post-comments-list" ref={(element) => { commentListRefs.current[p.postId] = element }}>

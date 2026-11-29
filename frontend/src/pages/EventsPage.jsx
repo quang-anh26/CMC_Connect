@@ -55,11 +55,13 @@ function EventForm({ initial, onClose, onSaved }) {
     imageUrl: initial?.imageUrl || "",
   })
   const [busy, setBusy] = useState(false)
+  const [coverFileSelected, setCoverFileSelected] = useState(false)
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const valid = form.title.trim() && form.date && form.time && form.location.trim()
 
   const upload = async (e) => {
     const file = e.target.files?.[0]
+    setCoverFileSelected(Boolean(file))
     if (!file) return
     try {
       const { data } = await eventApi.uploadImage(file)
@@ -91,7 +93,7 @@ function EventForm({ initial, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={initial ? "Chỉnh sửa sự kiện" : "Tạo sự kiện mới"} close={onClose}>
+    <Modal title={initial ? "Chỉnh sửa sự kiện" : "Tạo sự kiện mới"} close={onClose} backdropClassName="event-edit-backdrop" portal preservePage>
       <div className="form-grid">
         <label className="full">Tên sự kiện<input value={form.title} onChange={set("title")} maxLength={120} placeholder="Ví dụ: Workshop kỹ năng thuyết trình" /></label>
         <label>Ngày tổ chức<input type="date" value={form.date} onChange={set("date")} /></label>
@@ -102,7 +104,7 @@ function EventForm({ initial, onClose, onSaved }) {
             {Object.entries(PRIVACY).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
-        <label>Ảnh bìa<input type="file" accept="image/*" onChange={upload} /></label>
+        <label>Ảnh bìa<input className={`event-cover-file-input${coverFileSelected ? " has-selection" : ""}`} type="file" accept="image/*" onChange={upload} /></label>
         {form.imageUrl && <img className="full form-preview" src={mediaUrl(form.imageUrl)} alt="Ảnh bìa" />}
         <label className="full">Mô tả<textarea rows={4} value={form.description} onChange={set("description")} maxLength={5000} placeholder="Giới thiệu ngắn về sự kiện..." /></label>
       </div>
@@ -119,6 +121,11 @@ function EventDetail({ eventId, meId, onClose, onChanged, onEdit }) {
   const toast = useToast()
   useTick()
   const { data: event, loading, error, setData } = useAsync(() => eventApi.get(eventId).then((r) => r.data), [eventId])
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false)
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const closeCancelConfirm = () => {
+    if (!cancelBusy) setCancelConfirmOpen(false)
+  }
   const attend = async (status) => {
     try {
       const { data } = await eventApi.attendance(eventId, status)
@@ -129,7 +136,7 @@ function EventDetail({ eventId, meId, onClose, onChanged, onEdit }) {
     }
   }
   const cancel = async () => {
-    if (!window.confirm("Hủy sự kiện này?")) return
+    setCancelBusy(true)
     try {
       await eventApi.cancel(eventId)
       toast("Đã hủy sự kiện.")
@@ -137,11 +144,15 @@ function EventDetail({ eventId, meId, onClose, onChanged, onEdit }) {
       onClose()
     } catch (err) {
       toast(getApiErrorMessage(err, "Không thể hủy sự kiện."), "error")
+    } finally {
+      setCancelBusy(false)
     }
   }
   const started = event ? new Date(event.startsAt).getTime() <= Date.now() : false
+  const goingAttendees = (event?.attendees || []).filter((attendee) => String(attendee.status).toUpperCase() === "GOING")
+  const interestedAttendees = (event?.attendees || []).filter((attendee) => String(attendee.status).toUpperCase() === "INTERESTED")
   return (
-    <Modal title={event?.title || "Sự kiện"} close={onClose} wide>
+    <Modal title={event?.title || "Sự kiện"} close={cancelConfirmOpen ? closeCancelConfirm : onClose} wide backdropClassName="event-detail-backdrop" portal preservePage>
       {loading && <Loading />}
       {error && <ErrorBlock message={error} />}
       {event && (
@@ -162,21 +173,42 @@ function EventDetail({ eventId, meId, onClose, onChanged, onEdit }) {
             {String(event.organizerId) === String(meId) && (
               <>
                 <Button variant="secondary" icon="edit" onClick={() => onEdit(event)}>Chỉnh sửa</Button>
-                <Button variant="danger" icon="trash" onClick={cancel}>Hủy sự kiện</Button>
+                <Button variant="danger" icon="trash" onClick={() => setCancelConfirmOpen(true)}>Hủy sự kiện</Button>
               </>
             )}
           </div>
-          {(event.attendees || []).length > 0 && (
-            <>
-              <h3 style={{ marginTop: 16 }}>Người tham gia</h3>
+          {[
+            { title: "Người tham gia", attendees: goingAttendees },
+            { title: "Người quan tâm", attendees: interestedAttendees },
+          ].map(({ title, attendees }) => attendees.length > 0 && (
+            <section className="event-attendee-section" key={title}>
+              <h3>{title} <span>({attendees.length})</span></h3>
               <div className="attendee-list">
-                {event.attendees.map((a) => (
+                {attendees.map((a) => (
                   <button type="button" className="attendee-profile-link" key={a.userId} onClick={() => navigate(`/profile/${a.userId}`)}><Avatar name={a.name} src={a.avatar} size="sm" /> {a.name}</button>
                 ))}
               </div>
-            </>
-          )}
+            </section>
+          ))}
         </div>
+      )}
+      {cancelConfirmOpen && (
+        <Modal
+          title="Xác nhận hủy sự kiện"
+          close={closeCancelConfirm}
+          className="event-cancel-modal"
+          backdropClassName="event-cancel-backdrop"
+          portal
+        >
+          <div className="event-cancel-content">
+            <span className="event-cancel-icon"><Icon name="trash" size={21} /></span>
+            <p>Bạn có chắc muốn hủy sự kiện <strong>{event?.title || "này"}</strong> không?</p>
+          </div>
+          <div className="modal-actions">
+            <Button variant="secondary" disabled={cancelBusy} onClick={closeCancelConfirm}>Quay lại</Button>
+            <Button variant="danger" icon="trash" disabled={cancelBusy} onClick={cancel}>{cancelBusy ? "Đang hủy..." : "Hủy sự kiện"}</Button>
+          </div>
+        </Modal>
       )}
     </Modal>
   )
