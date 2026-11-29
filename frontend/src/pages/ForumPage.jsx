@@ -3,19 +3,21 @@ import { useParams, useNavigate } from "react-router-dom"
 import { Icon } from "../components/Icon"
 import { Avatar, Button, EmptyState, ErrorBlock, Loading, Modal, useAsync, useToast } from "../components/ui"
 import {
-  bookmarkForumTopic,
   createForumTopic,
   createForumTopicWithAttachment,
   deleteForumTopic,
+  deleteForumReply,
   downloadForumAttachment,
   getForumTaxonomy,
   getForumTopic,
   getForumTopics,
   replyForumTopic,
+  toggleForumReplyLike,
+  updateForumReply,
   updateForumTopic,
   uploadForumAttachment,
-  reportForumTopic,
 } from "../api/forumApi"
+import { savedApi } from "../api/savedApi"
 import { useAuth } from "../context/AuthContext"
 import { getApiErrorMessage } from "../utils/apiError"
 import { formatBytes, timeAgo } from "../utils/format"
@@ -47,17 +49,83 @@ const TABS = [
   ["unanswered", "Chưa trả lời"],
 ]
 
+const buildReplyTree = (replies = []) => {
+  const nodes = new Map(replies.map((reply) => [String(reply.id), { ...reply, children: [] }]))
+  const roots = []
+  replies.forEach((reply) => {
+    const node = nodes.get(String(reply.id))
+    const parent = reply.parentReplyId == null ? null : nodes.get(String(reply.parentReplyId))
+    if (parent) parent.children.push(node)
+    else roots.push(node)
+  })
+  return roots
+}
+
+const replyBranchIds = (replies = [], replyId) => {
+  const ids = new Set([String(replyId)])
+  let changed = true
+  while (changed) {
+    changed = false
+    replies.forEach((reply) => {
+      if (reply.parentReplyId != null && ids.has(String(reply.parentReplyId)) && !ids.has(String(reply.id))) {
+        ids.add(String(reply.id))
+        changed = true
+      }
+    })
+  }
+  return ids
+}
+
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => ((Math.random() * 16) | 0).toString(16)))
 
-function TopicDetail({ topicId, meId, onClose, onChanged }) {
+export function TopicDetail({ topicId, meId, onClose, onChanged, savedContext = false }) {
   const navigate = useNavigate()
   const toast = useToast()
+  const { user } = useAuth()
   const { data: topic, loading, error, setData } = useAsync(() => getForumTopic(topicId), [topicId])
   const [reply, setReply] = useState("")
+  const [replyTo, setReplyTo] = useState(null)
+  const [editingReplyId, setEditingReplyId] = useState(null)
+  const [editReplyDraft, setEditReplyDraft] = useState("")
+  const [replyMenuId, setReplyMenuId] = useState(null)
+  const [replyToDelete, setReplyToDelete] = useState(null)
+  const [deletingReplyId, setDeletingReplyId] = useState(null)
+  const [likingReplyId, setLikingReplyId] = useState(null)
   const [busy, setBusy] = useState(false)
   const [bookmarked, setBookmarked] = useState(false)
+  const [bookmarkBusy, setBookmarkBusy] = useState(true)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState({ title: "", content: "" })
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const replyTree = useMemo(() => buildReplyTree(topic?.replies || []), [topic?.replies])
+  const closeTopic = () => {
+    if (replyToDelete) {
+      if (deletingReplyId == null) setReplyToDelete(null)
+      return
+    }
+    if (confirmDelete) {
+      if (!deleting) setConfirmDelete(false)
+      return
+    }
+    onClose()
+  }
+
+  useEffect(() => {
+    let active = true
+    setBookmarkBusy(true)
+    savedApi.status("FORUM_TOPIC", topicId)
+      .then(({ data }) => { if (active) setBookmarked(Boolean(data?.saved)) })
+      .catch((err) => { if (active) toast(getApiErrorMessage(err, "Không thể kiểm tra trạng thái lưu chủ đề."), "error") })
+      .finally(() => { if (active) setBookmarkBusy(false) })
+    return () => { active = false }
+  }, [topicId, toast])
+
+  useEffect(() => {
+    const close = (event) => !event.target.closest?.(".forum-reply-menu-wrap") && setReplyMenuId(null)
+    window.addEventListener("click", close)
+    return () => window.removeEventListener("click", close)
+  }, [])
 
   const startEdit = () => {
     setDraft({ title: topic.title, content: topic.content })
@@ -91,12 +159,18 @@ function TopicDetail({ topicId, meId, onClose, onChanged }) {
 
   const sendReply = async (event) => {
     event.preventDefault()
-    if (!reply.trim()) return
+    const content = reply.trim()
+    if (!content) return
     setBusy(true)
     try {
-      const created = await replyForumTopic(topicId, reply.trim())
-      setData({ ...topic, replies: [...(topic.replies || []), created], replyCount: (topic.replyCount || 0) + 1 })
+      const created = await replyForumTopic(topicId, content, replyTo?.id || null)
+      setData((current) => current ? {
+        ...current,
+        replies: [...(current.replies || []), created],
+        replyCount: (current.replyCount || 0) + 1,
+      } : current)
       setReply("")
+      setReplyTo(null)
       onChanged()
     } catch (err) {
       toast(getApiErrorMessage(err, "Không thể gửi trả lời."), "error")
@@ -105,36 +179,106 @@ function TopicDetail({ topicId, meId, onClose, onChanged }) {
     }
   }
 
-  const bookmark = async () => {
+  const beginReply = (target) => {
+    setReply("")
+    setReplyTo({ id: target.id, author: target.author })
+    setEditingReplyId(null)
+  }
+
+  const saveReplyEdit = async (replyId, event) => {
+    event.preventDefault()
+    const content = editReplyDraft.trim()
+    if (!content) return
+    setBusy(true)
     try {
-      await bookmarkForumTopic(topicId, !bookmarked)
-      setBookmarked(!bookmarked)
-      toast(!bookmarked ? "Đã lưu chủ đề." : "Đã bỏ lưu chủ đề.")
+      const updated = await updateForumReply(replyId, content)
+      setData((current) => current ? {
+        ...current,
+        replies: (current.replies || []).map((item) => String(item.id) === String(replyId) ? { ...item, ...updated } : item),
+      } : current)
+      setEditingReplyId(null)
+      setEditReplyDraft("")
+      toast("Đã sửa bình luận.")
+      onChanged()
     } catch (err) {
-      toast(getApiErrorMessage(err, "Không thể lưu chủ đề."), "error")
+      toast(getApiErrorMessage(err, "Không thể sửa bình luận."), "error")
+    } finally {
+      setBusy(false)
     }
   }
 
-  const report = async () => {
-    const reason = window.prompt("Lý do báo cáo chủ đề này:")
-    if (!reason?.trim()) return
+  const toggleReplyLike = async (target) => {
+    setLikingReplyId(target.id)
     try {
-      await reportForumTopic(topicId, reason.trim())
-      toast("Đã gửi báo cáo tới quản trị viên.")
+      const updated = await toggleForumReplyLike(target.id)
+      setData((current) => current ? {
+        ...current,
+        replies: (current.replies || []).map((item) => String(item.id) === String(target.id) ? { ...item, ...updated } : item),
+      } : current)
     } catch (err) {
-      toast(getApiErrorMessage(err, "Không thể gửi báo cáo."), "error")
+      toast(getApiErrorMessage(err, "Không thể thích bình luận."), "error")
+    } finally {
+      setLikingReplyId(null)
+    }
+  }
+
+  const removeReply = async () => {
+    const target = replyToDelete
+    if (!target || deletingReplyId != null) return
+    setDeletingReplyId(target.id)
+    try {
+      await deleteForumReply(target.id)
+      const removedIds = replyBranchIds(topic?.replies || [], target.id)
+      setData((current) => current ? {
+        ...current,
+        replies: (current.replies || []).filter((item) => !removedIds.has(String(item.id))),
+        replyCount: Math.max(0, (current.replyCount || 0) - removedIds.size),
+      } : current)
+      if (replyTo && removedIds.has(String(replyTo.id))) {
+        setReplyTo(null)
+        setReply("")
+      }
+      if (editingReplyId != null && removedIds.has(String(editingReplyId))) {
+        setEditingReplyId(null)
+        setEditReplyDraft("")
+      }
+      setReplyToDelete(null)
+      toast("Đã xóa bình luận.")
+      onChanged()
+    } catch (err) {
+      toast(getApiErrorMessage(err, "Không thể xóa bình luận."), "error")
+    } finally {
+      setDeletingReplyId(null)
+    }
+  }
+
+  const bookmark = async () => {
+    setBookmarkBusy(true)
+    try {
+      const { data } = await savedApi.toggle("FORUM_TOPIC", Number(topicId))
+      setBookmarked(Boolean(data?.saved))
+      toast(data?.saved ? "Đã lưu chủ đề." : "Đã bỏ lưu chủ đề.")
+      onChanged()
+    } catch (err) {
+      toast(getApiErrorMessage(err, "Không thể lưu chủ đề."), "error")
+    } finally {
+      setBookmarkBusy(false)
     }
   }
 
   const remove = async () => {
-    if (!window.confirm("Xóa chủ đề này?")) return
+    if (deleting) return
+    setDeleting(true)
     try {
       await deleteForumTopic(topicId)
       toast("Đã xóa chủ đề.")
+      setConfirmDelete(false)
       onChanged()
       onClose()
     } catch (err) {
       toast(getApiErrorMessage(err, "Không thể xóa chủ đề."), "error")
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -152,12 +296,84 @@ function TopicDetail({ topicId, meId, onClose, onChanged }) {
     }
   }
 
+  const renderReply = (item, parent = null, depth = 0) => {
+    const canEdit = String(item.authorId) === String(meId)
+    const canDelete = canEdit || String(topic?.authorId) === String(meId)
+    const editingHere = String(editingReplyId) === String(item.id)
+    const replyingHere = String(replyTo?.id) === String(item.id)
+    const menuOpen = String(replyMenuId) === String(item.id)
+    return (
+      <div className="post-comment-node forum-reply-node" key={item.id}>
+        <div className="post-viewer-comment forum-reply-comment">
+          <button type="button" className="post-viewer-comment-profile profile-avatar-link" aria-label={`Mở trang cá nhân của ${item.author}`} onClick={() => navigate(`/profile/${item.authorId}`)}><Avatar name={item.author} src={item.authorAvatar} size="sm" /></button>
+          <div className="post-viewer-comment-body forum-reply-comment-body">
+            <div className="post-viewer-comment-meta">
+              <button type="button" className="profile-identity-link strong" onClick={() => navigate(`/profile/${item.authorId}`)}>{item.author}</button>
+              <small>{timeAgo(item.createdAt)}</small>
+            </div>
+            {editingHere ? (
+              <form className="comment-edit-form" onSubmit={(event) => saveReplyEdit(item.id, event)}>
+                <textarea autoFocus value={editReplyDraft} onChange={(event) => setEditReplyDraft(event.target.value)} maxLength={10000} aria-label="Sửa bình luận" />
+                <span>
+                  <button type="button" onClick={() => { setEditingReplyId(null); setEditReplyDraft("") }}>Hủy</button>
+                  <button type="submit" disabled={busy || !editReplyDraft.trim()}>{busy ? "Đang lưu..." : "Lưu"}</button>
+                </span>
+              </form>
+            ) : (
+              <p>{parent && <><button type="button" className="post-comment-reply-target" onClick={() => navigate(`/profile/${parent.authorId}`)}>{parent.author}</button>{" "}</>}{item.content}</p>
+            )}
+            {!editingHere && (
+              <span className="post-comment-links">
+                <button type="button" className={`comment-like${item.likedByViewer ? " liked" : ""}`} aria-label={item.likedByViewer ? "Bỏ thích bình luận" : "Thích bình luận"} aria-pressed={Boolean(item.likedByViewer)} disabled={String(likingReplyId) === String(item.id)} onClick={() => toggleReplyLike(item)}>
+                  <Icon name="heart" size={15} />{item.reactionCount > 0 && <span>{item.reactionCount}</span>}
+                </button>
+                <button type="button" onClick={() => beginReply(item)}>Trả lời</button>
+              </span>
+            )}
+          </div>
+          <div className="post-comment-more-wrap forum-reply-menu-wrap">
+            <button type="button" className="post-comment-more" aria-label="Tùy chọn bình luận" aria-expanded={menuOpen} onClick={() => setReplyMenuId(menuOpen ? null : item.id)}><Icon name="more" size={17} /></button>
+            {menuOpen && (
+              <div className="pop-menu post-comment-more-menu">
+                <button type="button" disabled={!canEdit} onClick={() => { setEditingReplyId(item.id); setEditReplyDraft(item.content); setReplyMenuId(null); setReplyTo(null); setReply("") }}><Icon name="edit" size={15} />Sửa bình luận</button>
+                <button type="button" className="danger" disabled={!canDelete || deletingReplyId != null} onClick={() => { setReplyMenuId(null); setReplyToDelete(item) }}><Icon name="trash" size={15} />Xóa bình luận</button>
+              </div>
+            )}
+          </div>
+        </div>
+        {item.children?.length > 0 && (
+          <div className={`post-comment-children${depth >= 2 ? " capped" : ""}`}>
+            {item.children.map((child) => renderReply(child, item, depth + 1))}
+          </div>
+        )}
+        {replyingHere && (
+          <form className="post-inline-reply-form" onSubmit={sendReply}>
+            <Avatar name={user?.displayName || user?.name || user?.username || "Bạn"} src={user?.avatar} size="sm" />
+            <input autoFocus value={reply} onChange={(event) => setReply(event.target.value)} placeholder={`Trả lời ${item.author}...`} maxLength={10000} />
+            <button type="button" className="post-inline-reply-cancel" onClick={() => { setReplyTo(null); setReply("") }}>Hủy</button>
+            <button type="submit" disabled={busy || !reply.trim()}>{busy ? "Đang gửi..." : "Gửi"}</button>
+          </form>
+        )}
+      </div>
+    )
+  }
+
   return (
-    <Modal title={topic?.title || "Chủ đề"} close={onClose} wide>
-      <div className="topic-detail">
-        {loading && <Loading />}
-        {error && <ErrorBlock message={error} />}
-        {topic && (
+    <>
+      <Modal
+        title={topic?.title || "Chủ đề"}
+        close={closeTopic}
+        wide
+        className={savedContext ? "post-comments-modal saved-detail-modal saved-forum-topic-modal" : ""}
+        backdropClassName={savedContext ? "post-comments-backdrop" : ""}
+        portal={savedContext}
+        preservePage={savedContext}
+      >
+        <div className={`topic-detail${savedContext ? " saved-topic-detail" : ""}`}>
+          <div className={savedContext ? "saved-topic-detail-scroll" : undefined}>
+            {loading && <Loading />}
+            {error && <ErrorBlock message={error} />}
+            {topic && (
           <>
             <div className="topic-detail-tags">
               <span>{topic.category || TYPE_LABEL[topic.type] || topic.type}</span>
@@ -195,32 +411,70 @@ function TopicDetail({ topicId, meId, onClose, onChanged }) {
               </button>
             ))}
             <div className="topic-detail-actions">
-              <Button variant="secondary" icon="bookmark" onClick={bookmark}>{bookmarked ? "Đã lưu" : "Lưu chủ đề"}</Button>
-              <Button variant="secondary" onClick={report}>Báo cáo</Button>
+              <Button variant="secondary" icon="bookmark" disabled={bookmarkBusy} onClick={bookmark}>{bookmarked ? "Đã lưu" : "Lưu chủ đề"}</Button>
               {String(topic.authorId) === String(meId) && !editing && <Button variant="secondary" icon="edit" onClick={startEdit}>Sửa</Button>}
-              {String(topic.authorId) === String(meId) && <Button variant="danger" icon="trash" onClick={remove}>Xóa</Button>}
+              {String(topic.authorId) === String(meId) && <Button variant="danger" icon="trash" onClick={() => setConfirmDelete(true)}>Xóa</Button>}
             </div>
             <h3 style={{ marginTop: 18 }}>{(topic.replies || []).length} trả lời</h3>
-            <div className="reply-list">
-              {(topic.replies || []).map((r) => (
-                <div className="comment-preview comment-item" key={r.id}>
-                  <button type="button" className="profile-avatar-link" aria-label={`Mở trang cá nhân của ${r.author}`} onClick={() => navigate(`/profile/${r.authorId}`)}><Avatar name={r.author} src={r.authorAvatar} size="sm" /></button>
-                  <div>
-                    <button type="button" className="profile-identity-link strong" onClick={() => navigate(`/profile/${r.authorId}`)}>{r.author}</button>
-                    <p>{r.content}</p>
-                    <span>{timeAgo(r.createdAt)}</span>
-                  </div>
-                </div>
-              ))}
+            <div className="reply-list forum-reply-list">
+              {replyTree.map((item) => renderReply(item))}
             </div>
-            <form className="comment-form" onSubmit={sendReply}>
-              <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Viết câu trả lời của bạn..." maxLength={10000} />
-              <button className="button button-primary" disabled={busy || !reply.trim()}>Gửi</button>
-            </form>
           </>
-        )}
-      </div>
-    </Modal>
+            )}
+          </div>
+          {topic && !replyTo && (
+            <form className="comment-form post-viewer-comment-form forum-topic-reply-form" onSubmit={sendReply}>
+              <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Viết câu trả lời của bạn..." maxLength={10000} />
+              <button type="submit" disabled={busy || !reply.trim()}>{busy ? "Đang gửi..." : "Gửi"}</button>
+            </form>
+          )}
+        </div>
+      </Modal>
+      {confirmDelete && (
+        <Modal
+          title="Xóa chủ đề"
+          close={() => { if (!deleting) setConfirmDelete(false) }}
+          backdropClassName="forum-delete-confirm-backdrop"
+          className="collection-delete-modal"
+          portal={savedContext}
+          preservePage={savedContext}
+        >
+          <div className="collection-delete-content">
+            <span className="collection-delete-icon"><Icon name="trash" size={20} /></span>
+            <div>
+              <strong>Bạn có chắc muốn xóa “{topic?.title || "chủ đề này"}”?</strong>
+              <p>Chủ đề sẽ bị gỡ khỏi diễn đàn và không thể khôi phục.</p>
+            </div>
+          </div>
+          <div className="modal-actions">
+            <Button variant="secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>Hủy</Button>
+            <Button variant="danger" disabled={deleting} onClick={remove}>{deleting ? "Đang xóa..." : "Xóa chủ đề"}</Button>
+          </div>
+        </Modal>
+      )}
+      {replyToDelete && (
+        <Modal
+          title="Xóa bình luận"
+          close={() => { if (deletingReplyId == null) setReplyToDelete(null) }}
+          backdropClassName="forum-delete-confirm-backdrop"
+          className="collection-delete-modal"
+          portal={savedContext}
+          preservePage={savedContext}
+        >
+          <div className="collection-delete-content">
+            <span className="collection-delete-icon"><Icon name="trash" size={20} /></span>
+            <div>
+              <strong>Bạn có chắc muốn xóa bình luận này?</strong>
+              <p>{replyToDelete.children?.length ? "Bình luận này và các câu trả lời bên dưới sẽ bị xóa khỏi chủ đề." : "Bình luận sẽ bị xóa khỏi chủ đề."}</p>
+            </div>
+          </div>
+          <div className="modal-actions">
+            <Button variant="secondary" disabled={deletingReplyId != null} onClick={() => setReplyToDelete(null)}>Hủy</Button>
+            <Button variant="danger" disabled={deletingReplyId != null} onClick={removeReply}>{deletingReplyId != null ? "Đang xóa..." : "Xóa bình luận"}</Button>
+          </div>
+        </Modal>
+      )}
+    </>
   )
 }
 

@@ -4,6 +4,7 @@ import { Icon } from "../components/Icon"
 import { Avatar, EmptyState, ErrorBlock, Loading, useAsync } from "../components/ui"
 import { Composer, PostCard } from "../components/Posts"
 import Stories from "../components/Stories"
+import { EventDetail, EventForm } from "./EventsPage"
 import { feedApi } from "../api/feedApi"
 import { eventApi } from "../api/eventApi"
 import { friendApi } from "../api/friendApi"
@@ -14,30 +15,54 @@ import { friendOf, monthShort } from "../utils/format"
 
 export function UpcomingEvents() {
   const navigate = useNavigate()
-  const { data } = useAsync(() => eventApi.list("UPCOMING").then((r) => r.data || []), [])
+  const { user } = useAuth()
+  const [selectedEventId, setSelectedEventId] = useState(null)
+  const [form, setForm] = useState(null)
+  const { data, reload } = useAsync(() => eventApi.list("UPCOMING").then((r) => r.data || []), [])
   const events = (data || []).slice(0, 2)
   return (
-    <section className="aside-section">
-      <div className="section-heading">
-        <h3>Sự kiện sắp tới</h3>
-        <button onClick={() => navigate("/events")}>Xem tất cả</button>
-      </div>
-      {events.length === 0 && <p className="aside-empty">Chưa có sự kiện sắp diễn ra.</p>}
-      {events.map((e, i) => (
-        <button className="mini-event" key={e.eventId} onClick={() => navigate(`/events/${e.eventId}`)}>
-          <span className={`date-tile ${i % 2 ? "amber" : ""}`}>
-            <b>{new Date(e.startsAt).getDate()}</b>
-            <small>{monthShort(e.startsAt)}</small>
-          </span>
-          <span>
-            <strong>{e.title}</strong>
-            <small>
-              {new Date(e.startsAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} · {e.location}
-            </small>
-          </span>
-        </button>
-      ))}
-    </section>
+    <>
+      <section className="aside-section">
+        <div className="section-heading">
+          <h3>Sự kiện sắp tới</h3>
+          <button onClick={() => navigate("/events")}>Xem tất cả</button>
+        </div>
+        {events.length === 0 && <p className="aside-empty">Chưa có sự kiện sắp diễn ra.</p>}
+        {events.map((e, i) => (
+          <button className="mini-event" key={e.eventId} onClick={() => setSelectedEventId(e.eventId)}>
+            <span className={`date-tile ${i % 2 ? "amber" : ""}`}>
+              <b>{new Date(e.startsAt).getDate()}</b>
+              <small>{monthShort(e.startsAt)}</small>
+            </span>
+            <span>
+              <strong>{e.title}</strong>
+              <small>
+                {new Date(e.startsAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} · {e.location}
+              </small>
+            </span>
+          </button>
+        ))}
+      </section>
+      {selectedEventId && !form && (
+        <EventDetail
+          eventId={selectedEventId}
+          meId={user?.userId}
+          onClose={() => setSelectedEventId(null)}
+          onChanged={reload}
+          onEdit={setForm}
+        />
+      )}
+      {form && (
+        <EventForm
+          initial={form.eventId ? form : null}
+          onClose={() => setForm(null)}
+          onSaved={() => {
+            setForm(null)
+            reload()
+          }}
+        />
+      )}
+    </>
   )
 }
 

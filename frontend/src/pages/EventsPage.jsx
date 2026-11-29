@@ -41,7 +41,7 @@ function Cover({ event }) {
   return event.imageUrl ? <img src={mediaUrl(event.imageUrl)} alt={event.title} /> : <div className="cover-fallback"><Icon name="calendar" size={36} /></div>
 }
 
-function EventForm({ initial, onClose, onSaved }) {
+export function EventForm({ initial, onClose, onSaved }) {
   const toast = useToast()
   const start = initial?.startsAt ? new Date(initial.startsAt) : null
   const pad = (n) => String(n).padStart(2, "0")
@@ -116,7 +116,7 @@ function EventForm({ initial, onClose, onSaved }) {
   )
 }
 
-function EventDetail({ eventId, meId, onClose, onChanged, onEdit }) {
+export function EventDetail({ eventId, meId, onClose, onChanged = () => {}, onEdit }) {
   const navigate = useNavigate()
   const toast = useToast()
   useTick()

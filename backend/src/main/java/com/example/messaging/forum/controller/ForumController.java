@@ -8,6 +8,7 @@ import com.example.messaging.forum.entity.ForumCourse;
 import com.example.messaging.forum.entity.ForumFaculty;
 import com.example.messaging.forum.entity.ForumMajor;
 import com.example.messaging.forum.entity.ForumReply;
+import com.example.messaging.forum.entity.ForumReplyReaction;
 import com.example.messaging.forum.entity.ForumReport;
 import com.example.messaging.forum.entity.ForumTopic;
 import com.example.messaging.forum.repository.ForumAttachmentRepository;
@@ -17,6 +18,7 @@ import com.example.messaging.forum.repository.ForumCourseRepository;
 import com.example.messaging.forum.repository.ForumFacultyRepository;
 import com.example.messaging.forum.repository.ForumMajorRepository;
 import com.example.messaging.forum.repository.ForumReplyRepository;
+import com.example.messaging.forum.repository.ForumReplyReactionRepository;
 import com.example.messaging.forum.repository.ForumReportRepository;
 import com.example.messaging.forum.repository.ForumTopicRepository;
 import com.example.messaging.repository.UserRepository;
@@ -32,6 +34,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -69,6 +72,7 @@ public class ForumController {
     private final ForumFacultyRepository faculties;
     private final ForumMajorRepository majors;
     private final ForumBookmarkRepository bookmarks;
+    private final ForumReplyReactionRepository replyReactions;
     private final ForumReportRepository reports;
     private final ForumAttachmentRepository attachments;
     private final UserRepository users;
@@ -85,7 +89,10 @@ public class ForumController {
             @Size(max = 500) String source) {
     }
 
-    public record ReplyRequest(@NotBlank @Size(max = 10000) String content) {
+    public record ReplyRequest(@NotBlank @Size(max = 10000) String content, Long parentReplyId) {
+        public ReplyRequest(String content) {
+            this(content, null);
+        }
     }
 
     private User user(Long id) {
@@ -96,6 +103,13 @@ public class ForumController {
         return topics.findById(id)
                 .filter(topic -> VISIBLE_STATUSES.contains(topic.getStatus()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private ForumReply visibleReply(Long id) {
+        ForumReply reply = replies.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bình luận"));
+        visibleTopic(reply.getTopic().getId());
+        return reply;
     }
 
     private void requireAuthor(ForumTopic topic, Long userId) {
@@ -321,14 +335,15 @@ public class ForumController {
     }
 
     @GetMapping("/topics/{id}")
-    public Map<String, Object> detail(@PathVariable Long id) {
+    @Transactional
+    public Map<String, Object> detail(@CurrentUser Long userId, @PathVariable Long id) {
         ForumTopic topic = visibleTopic(id);
         topic.setViewCount(topic.getViewCount() + 1);
         topics.save(topic);
 
         Map<String, Object> data = view(topic);
         data.put("replies", replies.findByTopicIdOrderByCreatedAtAsc(id).stream()
-                .map(reply -> replyView(reply))
+                .map(reply -> replyView(reply, userId))
                 .toList());
         data.put("attachments", attachments.findByTopicIdOrderByCreatedAtAsc(id).stream()
                 .map(this::attachmentView)
@@ -336,15 +351,18 @@ public class ForumController {
         return data;
     }
 
-    private Map<String, Object> replyView(ForumReply reply) {
+    private Map<String, Object> replyView(ForumReply reply, Long viewerId) {
         Map<String, Object> data = new HashMap<>();
         data.put("id", reply.getId());
+        data.put("parentReplyId", reply.getParentReply() == null ? null : reply.getParentReply().getId());
         data.put("content", reply.getContent());
         data.put("authorId", reply.getAuthor().getUserId());
         data.put("author", Optional.ofNullable(reply.getAuthor().getDisplayName())
                 .orElse(reply.getAuthor().getUsername()));
         data.put("authorAvatar", reply.getAuthor().getAvatar());
         data.put("createdAt", reply.getCreatedAt().toString());
+        data.put("reactionCount", replyReactions.countByReplyId(reply.getId()));
+        data.put("likedByViewer", replyReactions.existsByReplyIdAndUserUserId(reply.getId(), viewerId));
         return data;
     }
 
@@ -360,16 +378,72 @@ public class ForumController {
         return data;
     }
 
+    @Transactional
     @PostMapping("/topics/{id}/replies")
     public Map<String, Object> reply(
             @CurrentUser Long userId,
             @PathVariable Long id,
             @Valid @RequestBody ReplyRequest request) {
+        ForumTopic topic = visibleTopic(id);
+        ForumReply parentReply = request.parentReplyId() == null ? null : replies.findById(request.parentReplyId())
+                .filter(parent -> parent.getTopic().getId().equals(id))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Bình luận trả lời không thuộc chủ đề này"));
         ForumReply reply = new ForumReply();
-        reply.setTopic(visibleTopic(id));
+        reply.setTopic(topic);
         reply.setAuthor(user(userId));
+        reply.setParentReply(parentReply);
         reply.setContent(request.content().trim());
-        return replyView(replies.save(reply));
+        return replyView(replies.save(reply), userId);
+    }
+
+    @Transactional
+    @PutMapping("/replies/{replyId}")
+    public Map<String, Object> updateReply(
+            @CurrentUser Long userId,
+            @PathVariable Long replyId,
+            @Valid @RequestBody ReplyRequest request) {
+        ForumReply reply = visibleReply(replyId);
+        if (!reply.getAuthor().getUserId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ tác giả bình luận mới có thể chỉnh sửa");
+        }
+        reply.setContent(request.content().trim());
+        return replyView(replies.save(reply), userId);
+    }
+
+    @Transactional
+    @PostMapping("/replies/{replyId}/like")
+    public Map<String, Object> toggleReplyLike(@CurrentUser Long userId, @PathVariable Long replyId) {
+        ForumReply reply = visibleReply(replyId);
+        var existing = replyReactions.findByReplyIdAndUserUserId(replyId, userId);
+        if (existing.isPresent()) {
+            replyReactions.delete(existing.get());
+        } else {
+            ForumReplyReaction reaction = new ForumReplyReaction();
+            reaction.setReply(reply);
+            reaction.setUser(user(userId));
+            replyReactions.save(reaction);
+        }
+        return replyView(reply, userId);
+    }
+
+    @Transactional
+    @DeleteMapping("/replies/{replyId}")
+    public ResponseEntity<Void> deleteReply(@CurrentUser Long userId, @PathVariable Long replyId) {
+        ForumReply reply = visibleReply(replyId);
+        boolean isReplyAuthor = reply.getAuthor().getUserId().equals(userId);
+        boolean isTopicAuthor = reply.getTopic().getAuthor().getUserId().equals(userId);
+        if (!isReplyAuthor && !isTopicAuthor) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không thể xóa bình luận này");
+        }
+        deleteReplyTree(reply);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void deleteReplyTree(ForumReply reply) {
+        replies.findByParentReplyId(reply.getId()).forEach(this::deleteReplyTree);
+        replyReactions.deleteAllByReplyId(reply.getId());
+        replies.delete(reply);
     }
 
     @PostMapping("/topics/{id}/bookmark")

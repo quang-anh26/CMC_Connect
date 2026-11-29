@@ -10,9 +10,10 @@ import { useAuth } from "../context/AuthContext"
 import { getApiErrorMessage } from "../utils/apiError"
 import { mediaUrl, timeAgo } from "../utils/format"
 import GroupDetail from "./GroupDetail"
+import { TopicDetail } from "./ForumPage"
 
-const TYPES = [["ALL", "Tất cả"], ["POST", "Bài viết"], ["VIDEO", "Video"], ["GROUP_POST", "Bài trong nhóm"], ["LINK", "Liên kết"]]
-const TYPE_LABEL = { POST: "Bài viết", VIDEO: "Video", GROUP_POST: "Bài viết nhóm", LINK: "Liên kết" }
+const TYPES = [["ALL", "Tất cả"], ["POST", "Bài viết"], ["VIDEO", "Video"], ["GROUP_POST", "Bài trong nhóm"], ["LINK", "Liên kết"], ["FORUM_TOPIC", "Chủ đề diễn đàn"]]
+const TYPE_LABEL = { POST: "Bài viết", VIDEO: "Video", GROUP_POST: "Bài viết nhóm", LINK: "Liên kết", FORUM_TOPIC: "Chủ đề diễn đàn" }
 const PAGE_SIZE = 24
 const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, "") } catch { return url } }
 
@@ -61,6 +62,7 @@ export default function SavedPage() {
   const [nameDraft, setNameDraft] = useState("")
   const [activePost, setActivePost] = useState(null)
   const [activeGroupPost, setActiveGroupPost] = useState(null)
+  const [activeForumTopic, setActiveForumTopic] = useState(null)
   const [total, setTotal] = useState(0)
 
   useEffect(() => { const t = setTimeout(() => setQuery(searchInput.trim()), 300); return () => clearTimeout(t) }, [searchInput])
@@ -162,6 +164,7 @@ export default function SavedPage() {
       const groupId = item.sourcePath?.match(/^\/groups\/(\d+)/)?.[1]
       if (groupId) return setActiveGroupPost({ groupId, postId: item.contentId })
     }
+    if (item.contentType === "FORUM_TOPIC") return setActiveForumTopic(item.contentId)
     if (item.contentType === "POST" || item.contentType === "VIDEO") {
       setActivePost({ postId: item.contentId, authorId: item.authorId, authorName: item.authorName, authorAvatar: item.authorAvatar, content: item.title || item.description || "", imageUrl: item.previewUrl, mediaType: item.contentType === "VIDEO" ? "VIDEO" : "IMAGE", privacy: "PUBLIC", comments: [], likeCount: 0, savedByViewer: true })
       try { setActivePost((await feedApi.get(item.contentId)).data) } catch { /* vẫn hiển thị bản xem trước */ }
@@ -217,13 +220,13 @@ export default function SavedPage() {
               const isLink = item.contentType === "LINK" && item.targetUrl
               const rawTitle = item.title || item.description || "Nội dung đã lưu"
               const title = isLink ? rawTitle.replace(item.targetUrl, "").trim() || hostOf(item.targetUrl) : rawTitle
-              const previewTone = item.contentType === "VIDEO" ? "sp0" : item.contentType === "GROUP_POST" ? "sp1" : item.contentType === "LINK" ? "sp2" : "sp0"
+              const previewTone = item.contentType === "VIDEO" ? "sp0" : item.contentType === "GROUP_POST" || item.contentType === "FORUM_TOPIC" ? "sp1" : item.contentType === "LINK" ? "sp2" : "sp0"
               return (
                 <article key={item.savedItemId} className={menu === `i${item.savedItemId}` ? "saved-item-menu-open" : ""}>
                   <button type="button" className={`saved-preview ${previewTone}`} onClick={() => openItem(item)} aria-label="Mở nội dung" style={item.previewUrl && item.contentType !== "VIDEO" ? { backgroundImage: `url("${mediaUrl(item.previewUrl)}")`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
                     {item.contentType === "VIDEO" && item.previewUrl
                       ? <video className="saved-video-preview" src={videoApi.resolveMediaUrl(mediaUrl(item.previewUrl))} muted playsInline preload="metadata" onLoadedData={(event) => { const video = event.currentTarget; if (video.duration > 0) video.currentTime = Math.min(0.1, video.duration / 2) }} />
-                      : !item.previewUrl && <Icon name={isLink ? "globe" : item.contentType === "VIDEO" ? "video" : "file"} />}
+                      : !item.previewUrl && <Icon name={isLink ? "globe" : item.contentType === "VIDEO" ? "video" : item.contentType === "FORUM_TOPIC" ? "forum" : "file"} />}
                   </button>
                   <div>
                     <span>{TYPE_LABEL[item.contentType] || item.contentType} · Đã lưu {timeAgo(item.savedAt)} trước{item.collectionName ? ` · ${item.collectionName}` : ""}</span>
@@ -281,6 +284,7 @@ export default function SavedPage() {
           onShared={() => {}}
           openCommentsOnMount
           hideCard
+          savedContext
           onCloseComments={() => setActivePost(null)}
           onOpenSharedPost={openSharedPost}
         />
@@ -291,9 +295,20 @@ export default function SavedPage() {
             key={`${activeGroupPost.groupId}-${activeGroupPost.postId}`}
             groupId={activeGroupPost.groupId}
             commentsOnlyPostId={activeGroupPost.postId}
+            savedContext
             onCloseComments={() => setActiveGroupPost(null)}
           />
         </div>
+      )}
+      {activeForumTopic && (
+        <TopicDetail
+          key={activeForumTopic}
+          topicId={activeForumTopic}
+          meId={user?.userId}
+          savedContext
+          onClose={() => setActiveForumTopic(null)}
+          onChanged={refresh}
+        />
       )}
     </div>
   )

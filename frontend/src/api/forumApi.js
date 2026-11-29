@@ -19,16 +19,15 @@ export const createForumTopicWithAttachment = async (payload, file, submissionKe
 }
 export const updateForumTopic = async (id, payload) => (await axiosClient.put(`${root}/topics/${id}`, payload)).data
 export const deleteForumTopic = async (id) => axiosClient.delete(`${root}/topics/${id}`)
-export const replyForumTopic = async (id, content) => (
-  await axiosClient.post(`${root}/topics/${id}/replies`, { content })
+export const replyForumTopic = async (id, content, parentReplyId = null) => (
+  await axiosClient.post(`${root}/topics/${id}/replies`, { content, parentReplyId })
 ).data
-export const bookmarkForumTopic = async (id, saved) => (
-  saved
-    ? axiosClient.post(`${root}/topics/${id}/bookmark`)
-    : axiosClient.delete(`${root}/topics/${id}/bookmark`)
-)
-export const reportForumTopic = async (topicId, reason) => (
-  await axiosClient.post(`${root}/reports`, null, { params: { topicId, reason } })
+export const updateForumReply = async (replyId, content) => (
+  await axiosClient.put(`${root}/replies/${replyId}`, { content })
+).data
+export const deleteForumReply = async (replyId) => axiosClient.delete(`${root}/replies/${replyId}`)
+export const toggleForumReplyLike = async (replyId) => (
+  await axiosClient.post(`${root}/replies/${replyId}/like`)
 ).data
 export const uploadForumAttachment = async (id, file) => {
   const body = new FormData()
