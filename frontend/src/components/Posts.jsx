@@ -481,7 +481,7 @@ export function PostCommentSection({ postId, postAuthorId, comments = [], onPost
   </>
 }
 
-export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, openCommentsOnMount = false, hideCard = false, openMediaOnMount = false, onCloseMediaViewer, onCloseComments, onOpenSharedPost }) {
+export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, openCommentsOnMount = false, hideCard = false, openMediaOnMount = false, onCloseMediaViewer, onCloseComments, onOpenSharedPost, savedContext = false }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const toast = useToast()
@@ -732,7 +732,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
         </button>
       </div>
       {commentsModalOpen && (
-        <Modal title={`Bài viết của ${post.authorName}`} close={closeComments} wide className="post-comments-modal post-feed-comments-modal" backdropClassName="post-comments-backdrop" portal preservePage>
+        <Modal title={`Bài viết của ${post.authorName}`} close={closeComments} wide className={`post-comments-modal post-feed-comments-modal${savedContext ? " saved-detail-modal" : ""}`} backdropClassName="post-comments-backdrop" portal preservePage>
           <div className="post-comments-dialog">
             <div className="post-comments-scroll">
               <div className="post-comments-author">

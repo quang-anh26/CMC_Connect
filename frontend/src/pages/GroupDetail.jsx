@@ -131,7 +131,7 @@ function PollCard({ post, canVote, onVote }) {
   )
 }
 
-export default function GroupDetail({ groupId, commentsOnlyPostId = null, onCloseComments }) {
+export default function GroupDetail({ groupId, commentsOnlyPostId = null, onCloseComments, savedContext = false }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const toast = useToast()
@@ -1257,7 +1257,7 @@ export default function GroupDetail({ groupId, commentsOnlyPostId = null, onClos
                       </div>,
                       document.body
                     ) : (
-                      <Modal title={`${p.poll ? "Bình chọn" : "Bài viết"} của ${p.authorName}`} close={() => closePostComments(p.postId)} wide className="post-comments-modal" backdropClassName="post-comments-backdrop" portal preservePage>
+                      <Modal title={`${p.poll ? "Bình chọn" : "Bài viết"} của ${p.authorName}`} close={() => closePostComments(p.postId)} wide className={`post-comments-modal${savedContext ? " saved-detail-modal" : ""}`} backdropClassName="post-comments-backdrop" portal preservePage>
                         <div className="post-comments-dialog">
                           <div className="post-comments-scroll">
                             <div className="post-comments-author">

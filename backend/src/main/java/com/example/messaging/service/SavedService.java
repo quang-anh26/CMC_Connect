@@ -3,6 +3,10 @@ package com.example.messaging.service;
 import com.example.messaging.dto.saved.*;
 import com.example.messaging.entity.*;
 import com.example.messaging.exception.ApiException;
+import com.example.messaging.forum.entity.ForumBookmark;
+import com.example.messaging.forum.entity.ForumTopic;
+import com.example.messaging.forum.repository.ForumBookmarkRepository;
+import com.example.messaging.forum.repository.ForumTopicRepository;
 import com.example.messaging.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
@@ -16,7 +20,8 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 public class SavedService {
-    private static final Set<String> TYPES = Set.of("POST", "VIDEO", "GROUP_POST", "LINK");
+    private static final Set<String> TYPES = Set.of("POST", "VIDEO", "GROUP_POST", "LINK", "FORUM_TOPIC");
+    private static final Set<String> VISIBLE_FORUM_STATUSES = Set.of("PUBLISHED", "PENDING");
     private static final Pattern LINK_PATTERN = Pattern.compile("https?://[^\\s<>()]+", Pattern.CASE_INSENSITIVE);
 
     private final SavedItemRepository savedItemRepository;
@@ -30,6 +35,8 @@ public class SavedService {
     private final VideoSavedRepository legacyVideoSavedRepository;
     private final UserRepository userRepository;
     private final FeedService feedService;
+    private final ForumBookmarkRepository forumBookmarkRepository;
+    private final ForumTopicRepository forumTopicRepository;
 
     @Transactional
     public Map<String, Object> toggle(Long userId, SaveItemRequest request) {
@@ -132,6 +139,14 @@ public class SavedService {
             }
             legacyVideoSavedRepository.delete(legacy);
         }
+        for (ForumBookmark legacy : forumBookmarkRepository.findByUserUserIdOrderByCreatedAtDesc(userId)) {
+            Long topicId = legacy.getTopic().getId();
+            if (!savedItemRepository.existsByUserUserIdAndContentTypeAndContentId(userId, "FORUM_TOPIC", topicId)) {
+                savedItemRepository.save(SavedItem.builder().user(user).contentType("FORUM_TOPIC")
+                        .contentId(topicId).savedAt(legacy.getCreatedAt()).build());
+            }
+            forumBookmarkRepository.delete(legacy);
+        }
     }
 
     private void addToCollection(SavedItem item, Long collectionId, Long userId) {
@@ -183,6 +198,11 @@ public class SavedService {
                 }
                 if (!"PUBLISHED".equalsIgnoreCase(post.getStatus())) throw ApiException.notFound("Không tìm thấy bài viết nhóm");
             }
+            case "FORUM_TOPIC" -> {
+                ForumTopic topic = forumTopicRepository.findById(contentId)
+                        .filter(item -> VISIBLE_FORUM_STATUSES.contains(item.getStatus()))
+                        .orElseThrow(() -> ApiException.notFound("Không tìm thấy chủ đề diễn đàn"));
+            }
             default -> throw ApiException.badRequest("Loại nội dung đã lưu không hợp lệ");
         }
     }
@@ -224,6 +244,16 @@ public class SavedService {
                         previewUrl = post.getMediaUrl();
                         sourcePath = "/groups/" + post.getGroup().getGroupId();
                     } else description = "Bài viết nhóm không còn tồn tại.";
+                }
+                case "FORUM_TOPIC" -> {
+                    ForumTopic topic = forumTopicRepository.findById(item.getContentId()).orElse(null);
+                    if (topic != null && VISIBLE_FORUM_STATUSES.contains(topic.getStatus())) {
+                        title = topic.getTitle();
+                        authorId = topic.getAuthor().getUserId();
+                        authorName = displayName(topic.getAuthor());
+                        avatar = topic.getAuthor().getAvatar();
+                        sourcePath = "/forum/topics/" + topic.getId();
+                    } else description = "Chủ đề diễn đàn không còn khả dụng.";
                 }
                 default -> description = "Nội dung không còn khả dụng.";
         }
