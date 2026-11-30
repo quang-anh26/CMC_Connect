@@ -9,6 +9,7 @@ import { groupApi } from "../api/groupApi"
 import { friendApi } from "../api/friendApi"
 import { savedApi } from "../api/savedApi"
 import { useAuth } from "../context/AuthContext"
+import AutoplayVideo from "../components/AutoplayVideo"
 import { getApiErrorMessage } from "../utils/apiError"
 import { friendOf, mediaUrl, timeAgo } from "../utils/format"
 
@@ -80,10 +81,14 @@ function GroupPostMedia({ post, onOpenPost, onMediaClick, viewer = false }) {
     return onClick ? <button type="button" className="group-post-media-open" onClick={onClick} aria-label="Mở bài viết và bình luận">{image}</button> : image
   }
   if (post.mediaType === "VIDEO") {
-    const video = <video className="post-image" src={source} controls={!onOpenPost || viewer} autoPlay={viewer} muted={Boolean(onOpenPost) && !viewer} playsInline preload="metadata" onClick={!onOpenPost && !viewer ? onMediaClick : undefined} />
-    if (viewer) return video
-    if (onOpenPost) return <button type="button" className="group-post-media-open" onClick={onOpenPost} aria-label="Mở video và bình luận">{video}<span className="post-video-play" aria-hidden="true">▶</span></button>
-    return video
+    return (
+      <AutoplayVideo
+        className="post-image post-inline-video"
+        src={source}
+        autoPlayWhenVisible={Boolean(onOpenPost) || viewer}
+        onClick={!onOpenPost && !viewer ? onMediaClick : undefined}
+      />
+    )
   }
   return <a className="attachment-row" style={{ margin: "0 18px 12px", width: "auto" }} href={source} download target="_blank" rel="noreferrer"><Icon name="file" /><span><strong>Mở tệp đính kèm</strong></span><Icon name="download" size={18} /></a>
 }

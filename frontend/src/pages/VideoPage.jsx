@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom"
 import { Icon } from "../components/Icon"
 import { Avatar, Button, EmptyState, ErrorBlock, Loading, Modal, useAsync, useToast } from "../components/ui"
 import { POST_REACTIONS, PostCard } from "../components/Posts"
+import SharePostModal from "../components/SharePostModal"
 import PostReactionIcon from "../components/PostReactionIcon"
 import { videoApi } from "../api/videoApi"
 import { feedApi } from "../api/feedApi"
@@ -48,22 +49,6 @@ function UploadModal({ onClose, onDone }) {
         {error && <p className="full" style={{ color: "var(--red)", fontSize: 12 }}>{error}</p>}
       </div>
       <div className="modal-actions"><Button variant="secondary" onClick={onClose}>Hủy</Button><Button disabled={busy || !file} onClick={submit}>Đăng video</Button></div>
-    </Modal>
-  )
-}
-
-function ShareModal({ card, onClose, onShared }) {
-  const toast = useToast()
-  const [caption, setCaption] = useState("")
-  const [busy, setBusy] = useState(false)
-  const submit = async () => {
-    setBusy(true)
-    try { await feedApi.share(card.video.postId, caption.trim()); toast("Đã chia sẻ video."); onShared(); onClose() } catch (err) { toast(getApiErrorMessage(err, "Không thể chia sẻ video."), "error") } finally { setBusy(false) }
-  }
-  return (
-    <Modal title="Chia sẻ video" close={onClose}>
-      <div className="form-grid"><label className="full">Lời nhắn (không bắt buộc)<textarea rows={3} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Bạn nghĩ gì về video này?" /></label></div>
-      <div className="modal-actions"><Button variant="secondary" onClick={onClose}>Hủy</Button><Button disabled={busy} onClick={submit}>Chia sẻ ngay</Button></div>
     </Modal>
   )
 }
@@ -199,7 +184,7 @@ export default function VideoPage() {
       {loading && <Loading label="Đang tải video..." />}
       {!loading && data && !last && <div style={{ textAlign: "center", marginTop: 20 }}><Button variant="secondary" onClick={() => setPage(page + 1)}>Xem thêm video</Button></div>}
       {uploading && <UploadModal onClose={() => setUploading(false)} onDone={() => { setUploading(false); setPage(0); reload() }} />}
-      {sharing && <ShareModal card={sharing} onClose={() => setSharing(null)} onShared={() => patch(sharing.video.postId, (x) => ({ ...x, video: { ...x.video, shareCount: (x.video.shareCount || 0) + 1 } }))} />}
+      {sharing && <SharePostModal postId={sharing.video.postId} kind="video" onClose={() => setSharing(null)} onHomeShared={() => patch(sharing.video.postId, (x) => ({ ...x, video: { ...x.video, shareCount: (x.video.shareCount || 0) + 1 } }))} />}
       {videoToDelete && <DeleteVideoModal busy={deletingVideo} onClose={() => setVideoToDelete(null)} onConfirm={confirmRemove} />}
       {selectedCard && (
         <PostCard

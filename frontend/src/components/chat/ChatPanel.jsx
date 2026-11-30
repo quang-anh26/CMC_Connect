@@ -11,6 +11,14 @@ import { clockTime, dayLabel, formatBytes, mediaUrl } from "../../utils/format"
 import { getApiErrorMessage } from "../../utils/apiError"
 import { QUICK_EMOJIS, formatLastSeen, isImageMessage, scrollToBottom } from "./chatUtils"
 
+function ChatMessageText({ content }) {
+  return String(content || "").split(/(https?:\/\/[^\s]+)/gi).map((part, index) => (
+    /^https?:\/\//i.test(part)
+      ? <a className="chat-message-link" href={part} target="_blank" rel="noreferrer" key={`${index}-${part}`}>{part}</a>
+      : part
+  ))
+}
+
 function replyPreview(message, messages) {
   const original = messages.find((item) => String(item.messageId) === String(message.replyToMessageId))
   const preview = message.replyToContentPreview || "tin nh\u1eafn"
@@ -480,7 +488,7 @@ export default function ChatPanel({ conversationId, conversation, onConversation
                             <Icon name="reply" size={12} /> {replyPreview(m, messages)}
                           </button>
                         )}
-                        <span className={m.replyToMessageId ? "reply-content" : undefined}>{m.content}</span>
+                        <span className={m.replyToMessageId ? "reply-content" : undefined}><ChatMessageText content={m.content} /></span>
                         {m.editedAt && <em className="edited"> (đã chỉnh sửa)</em>}
                       </div>
                     )}

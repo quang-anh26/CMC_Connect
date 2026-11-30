@@ -166,13 +166,14 @@ export default function FeedPage() {
   }, [focusPostId, data])
 
   useEffect(() => {
-    if (!openCommentsPostId || !data || data.some((post) => String(post.postId) === String(openCommentsPostId))) return undefined
+    const targetPostId = openCommentsPostId || focusPostId
+    if (!targetPostId || !data || data.some((post) => String(post.postId) === String(targetPostId))) return undefined
     let active = true
-    feedApi.get(openCommentsPostId).then(({ data: post }) => {
-      if (active) setData((current) => (current || []).some((item) => String(item.postId) === String(openCommentsPostId)) ? current : [post, ...(current || [])])
+    feedApi.get(targetPostId).then(({ data: post }) => {
+      if (active) setData((current) => (current || []).some((item) => String(item.postId) === String(targetPostId)) ? current : [post, ...(current || [])])
     }).catch(() => {})
     return () => { active = false }
-  }, [openCommentsPostId, data, setData])
+  }, [focusPostId, openCommentsPostId, data, setData])
 
   return (
     <div className="feed-grid">
