@@ -6,7 +6,8 @@ export const storyApi = {
   delete: (storyId) => axiosClient.delete(`/api/stories/${storyId}`),
   interactions: (storyId) => axiosClient.get(`/api/stories/${storyId}/interactions`),
   react: (storyId, reactionType) => axiosClient.post(`/api/stories/${storyId}/reaction`, null, { params: { reactionType } }),
-  comment: (storyId, content) => axiosClient.post(`/api/stories/${storyId}/comments`, { content }),
+  comment: (storyId, content, parentCommentId = null) => axiosClient.post(`/api/stories/${storyId}/comments`, { content, parentCommentId }),
+  likeComment: (storyId, commentId) => axiosClient.post(`/api/stories/${storyId}/comments/${commentId}/reaction`),
   deleteComment: (storyId, commentId) => axiosClient.delete(`/api/stories/${storyId}/comments/${commentId}`),
   upload: (file) => {
     const form = new FormData()

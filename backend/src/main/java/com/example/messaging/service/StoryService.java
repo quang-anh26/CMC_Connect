@@ -8,8 +8,10 @@ import com.example.messaging.entity.enums.FriendRequestStatus;
 import com.example.messaging.exception.ApiException;
 import com.example.messaging.repository.FriendRequestRepository;
 import com.example.messaging.repository.SocialStoryCommentRepository;
+import com.example.messaging.repository.SocialStoryCommentReactionRepository;
 import com.example.messaging.repository.SocialStoryReactionRepository;
 import com.example.messaging.repository.SocialStoryRepository;
+import com.example.messaging.repository.SocialStoryViewRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,8 @@ public class StoryService {
     private final SocialStoryRepository storyRepository;
     private final SocialStoryReactionRepository reactionRepository;
     private final SocialStoryCommentRepository commentRepository;
+    private final SocialStoryCommentReactionRepository commentReactionRepository;
+    private final SocialStoryViewRepository storyViewRepository;
     private final UserService userService;
     private final FriendRequestRepository friendRequestRepository;
     private final NotificationService notificationService;
@@ -82,7 +86,10 @@ public class StoryService {
         }
         // Xóa cảm xúc/bình luận của tin trước để không vướng khóa ngoại
         reactionRepository.deleteByStory_StoryId(storyId);
-        commentRepository.deleteByStory_StoryId(storyId);
+        commentReactionRepository.deleteAllByStoryId(storyId);
+        commentRepository.findByStory_StoryIdOrderByCommentIdDesc(storyId)
+                .forEach(comment -> commentRepository.deleteById(comment.getCommentId()));
+        storyViewRepository.deleteByStory_StoryId(storyId);
         storyRepository.delete(story);
     }
 

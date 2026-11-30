@@ -5,4 +5,5 @@ import lombok.Data;
 @Data
 public class CreateStoryCommentRequest {
     private String content;
+    private Long parentCommentId;
 }

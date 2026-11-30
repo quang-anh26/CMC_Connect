@@ -25,6 +25,7 @@ export const POST_REACTIONS = [
   { type: "LOVE", label: "Yêu thích" },
   { type: "HAHA", label: "Haha" },
   { type: "WOW", label: "Wow" },
+  { type: "SAD", label: "Buồn" },
   { type: "ANGRY", label: "Phẫn nộ" },
 ]
 
@@ -491,6 +492,9 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
   const [menuOpen, setMenuOpen] = useState(false)
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const shareOpenRef = useRef(shareOpen)
+  shareOpenRef.current = shareOpen
+  const [mediaReactionPickerOpen, setMediaReactionPickerOpen] = useState(false)
   const [reacting, setReacting] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [deletingPost, setDeletingPost] = useState(false)
@@ -506,6 +510,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
   onCloseMediaViewerRef.current = onCloseMediaViewer
   const closeViewer = () => {
     setViewerOpen(false)
+    setMediaReactionPickerOpen(false)
     onCloseMediaViewerRef.current?.()
   }
   const [contentExpanded, setContentExpanded] = useState(false)
@@ -513,6 +518,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
 
   const closeComments = () => {
     setCommentsModalOpen(false)
+    setMediaReactionPickerOpen(false)
     onCloseComments?.()
     if (searchParams.get("openComments") !== String(post.postId)) return
     const nextParams = new URLSearchParams(searchParams)
@@ -539,7 +545,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
 
   useEffect(() => {
     if (!viewerOpen) return undefined
-    const onKeyDown = (event) => event.key === "Escape" && closeViewer()
+    const onKeyDown = (event) => event.key === "Escape" && !shareOpenRef.current && closeViewer()
     const previousHtmlOverflow = document.documentElement.style.overflow
     const previousBodyOverflow = document.body.style.overflow
     const previousScrollbarGutter = document.documentElement.style.scrollbarGutter
@@ -736,7 +742,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
                 <span>{comments.length} bình luận · {post.shareCount || 0} lượt chia sẻ</span>
               </div>
               <div className="post-viewer-actions">
-                <PostReactionControl selectedReaction={selectedReaction} active={likedByViewer} reacting={reacting} onReact={react} showPicker={false} />
+                <PostReactionControl selectedReaction={selectedReaction} active={likedByViewer} reacting={reacting} onReact={react} pickerOpen={mediaReactionPickerOpen} onPickerOpenChange={setMediaReactionPickerOpen} />
                 <button type="button" onClick={() => commentsModalListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon name="comment" /> Bình luận</button>
                 <button type="button" onClick={() => setShareOpen(true)}><Icon name="share" /> Chia sẻ</button>
                 <button type="button" onClick={save}><Icon name="bookmark" /> {post.savedByViewer ? "Đã lưu" : "Lưu"}</button>
@@ -752,14 +758,14 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
           {post.imageUrl && <div className="post-viewer-media" onClick={(e) => e.stopPropagation()}>
             {isVideo ? <AutoplayVideo className="post-viewer-video" src={videoApi.resolveMediaUrl(mediaUrl(post.imageUrl))} onPlay={() => videoApi.view(post.postId).catch(() => {})} /> : <img src={mediaUrl(post.imageUrl)} alt="Ảnh bài viết phóng to" />}
           </div>}
-          <aside className="post-viewer-side" onClick={(e) => e.stopPropagation()}>
+          <aside className={`post-viewer-side${mediaReactionPickerOpen ? " reaction-picker-open" : ""}`} onClick={(e) => e.stopPropagation()}>
             <header>
               <button type="button" className="profile-avatar-link" aria-label={`Mở trang cá nhân của ${post.authorName}`} onClick={() => navigate(`/profile/${post.authorId}`)}><Avatar name={post.authorName} src={post.authorAvatar} /></button>
               <div><button type="button" className="profile-identity-link strong" onClick={() => navigate(`/profile/${post.authorId}`)}>{post.authorName}</button><span>{timeAgo(post.createdAt)} · {(PRIVACY[post.privacy] || PRIVACY.PUBLIC).label}</span></div>
             </header>
             {post.content && <p className="post-viewer-copy">{post.content}</p>}
             <div className="post-viewer-actions">
-              <PostReactionControl selectedReaction={selectedReaction} active={likedByViewer} reacting={reacting} onReact={react} showPicker={false} />
+              <PostReactionControl selectedReaction={selectedReaction} active={likedByViewer} reacting={reacting} onReact={react} pickerOpen={mediaReactionPickerOpen} onPickerOpenChange={setMediaReactionPickerOpen} />
               <button type="button" onClick={() => {
                 if (hideCard) viewerCommentsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
                 else { closeViewer(); setCommentsModalOpen(true) }
@@ -780,6 +786,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
       )}
       {shareOpen && <SharePostModal
         postId={post.postId}
+        kind={isVideo ? "video" : "bài viết"}
         onClose={() => setShareOpen(false)}
         onHomeShared={(created) => {
           onChange?.({ ...post, shareCount: (post.shareCount || 0) + 1 })

@@ -35,6 +35,11 @@ public class FriendRequest {
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
+    /** Whether the recipient has dismissed this request from the unread notification count. */
+    @Builder.Default
+    @Column(name = "notification_read")
+    private Boolean notificationRead = false;
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();

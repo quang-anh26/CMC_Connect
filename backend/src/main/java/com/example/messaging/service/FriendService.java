@@ -115,6 +115,11 @@ public class FriendService {
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }
 
+    @Transactional
+    public void markAllReceivedRead(Long userId) {
+        friendRequestRepository.markPendingReceivedRead(userId, FriendRequestStatus.PENDING);
+    }
+
     public List<FriendRequestResponse> getPendingSent(Long userId) {
         return friendRequestRepository.findBySenderUserIdAndStatus(userId, FriendRequestStatus.PENDING)
                 .stream().map(this::toResponse).collect(Collectors.toList());
@@ -141,6 +146,7 @@ public class FriendService {
                 .receiverAvatar(fr.getReceiver().getAvatar())
                 .status(fr.getStatus().name())
                 .createdAt(fr.getCreatedAt())
+                .read(Boolean.TRUE.equals(fr.getNotificationRead()))
                 .build();
     }
 

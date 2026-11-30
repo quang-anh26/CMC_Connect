@@ -60,6 +60,7 @@ export default function SharePostModal({ postId, kind = "bài viết", onClose, 
   }
 
   const shareToHome = async () => {
+    if (busy) return
     setBusy(true)
     try {
       const { data } = await feedApi.share(postId, note.trim())
@@ -75,7 +76,7 @@ export default function SharePostModal({ postId, kind = "bài viết", onClose, 
 
   const sendToMessenger = async () => {
     const recipient = recipients.find((item) => item.key === selectedRecipient)
-    if (!recipient) return
+    if (!recipient || busy) return
     setBusy(true)
     try {
       let conversationId = recipient.conversationId
@@ -97,7 +98,7 @@ export default function SharePostModal({ postId, kind = "bài viết", onClose, 
   }
 
   return (
-    <Modal title={`Chia sẻ ${kind}`} close={close}>
+    <Modal title={`Chia sẻ ${kind}`} close={close} portal preservePage backdropClassName="share-post-backdrop" className="share-post-modal">
       <div className="share-destination-tabs" role="tablist" aria-label="Nơi chia sẻ">
         <button type="button" role="tab" aria-selected={destination === "HOME"} className={destination === "HOME" ? "active" : ""} onClick={() => setDestination("HOME")}>Trang chủ</button>
         <button type="button" role="tab" aria-selected={destination === "MESSENGER"} className={destination === "MESSENGER" ? "active" : ""} onClick={() => setDestination("MESSENGER")}>Messenger</button>
@@ -116,7 +117,7 @@ export default function SharePostModal({ postId, kind = "bài viết", onClose, 
                 <p className="aside-empty">{recipientsLoaded ? "Không tìm thấy bạn bè hoặc cuộc trò chuyện phù hợp." : "Chưa có người nhận."}</p>
               )}
               {!loadingRecipients && visibleRecipients.map((recipient) => (
-                <label className="share-recipient-row" key={recipient.key}>
+                <label className={`share-recipient-row${selectedRecipient === recipient.key ? " selected" : ""}`} key={recipient.key}>
                   <input type="radio" name={`share-recipient-${postId}`} checked={selectedRecipient === recipient.key} onChange={() => setSelectedRecipient(recipient.key)} />
                   <Avatar name={recipient.name} src={recipient.avatar} size="sm" />
                   <span><strong>{recipient.name}</strong><small>{recipient.hint}</small></span>

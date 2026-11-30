@@ -17,7 +17,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class GroupService {
     private static final Set<String> VISIBILITIES = Set.of("PUBLIC", "PRIVATE");
-    private static final Set<String> REACTIONS = Set.of("LIKE", "LOVE", "HAHA", "WOW", "ANGRY");
+    private static final Set<String> REACTIONS = Set.of("LIKE", "LOVE", "HAHA", "WOW", "SAD", "ANGRY");
     private static final Set<String> ROLES = Set.of("ADMIN", "MEMBER");
 
     private final SocialGroupRepository groupRepository;

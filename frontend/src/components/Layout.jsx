@@ -37,7 +37,7 @@ function useCounts() {
       notificationApi.unreadCount(),
     ])
     const messages = convs.status === "fulfilled" ? (convs.value.data || []).reduce((sum, c) => sum + (Number(c.unreadCount) || 0), 0) : 0
-    const f = friends.status === "fulfilled" ? (friends.value.data || []).length : 0
+    const f = friends.status === "fulfilled" ? (friends.value.data || []).filter((request) => !request.read).length : 0
     const a = activity.status === "fulfilled" ? Number(activity.value.data?.count || 0) : 0
     setCounts({ messages, notifications: f + a })
   }, [])

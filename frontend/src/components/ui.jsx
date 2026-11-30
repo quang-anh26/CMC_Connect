@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { initialsOf, mediaUrl } from "../utils/format";
 
+const modalStack = [];
+
 export function Avatar({ name, src, size = "md", online }) {
   const url = mediaUrl(src);
   const [ok, setOk] = useState(false);
@@ -86,9 +88,14 @@ export function ErrorBlock({ message, onRetry }) {
 
 export function Modal({ title, close, children, wide, className = "", backdropClassName = "", portal = false, preservePage = false }) {
   const closeRef = useRef(close);
+  const modalIdRef = useRef(Symbol("modal"));
   closeRef.current = close;
   useEffect(() => {
-    const onKey = (event) => event.key === "Escape" && closeRef.current();
+    const modalId = modalIdRef.current;
+    modalStack.push(modalId);
+    const onKey = (event) => {
+      if (event.key === "Escape" && modalStack[modalStack.length - 1] === modalId) closeRef.current();
+    };
     const previousHtmlOverflow = document.documentElement.style.overflow;
     const previousBodyOverflow = document.body.style.overflow;
     const previousScrollbarGutter = document.documentElement.style.scrollbarGutter;
@@ -115,6 +122,8 @@ export function Modal({ title, close, children, wide, className = "", backdropCl
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      const stackIndex = modalStack.lastIndexOf(modalId);
+      if (stackIndex >= 0) modalStack.splice(stackIndex, 1);
       document.documentElement.style.overflow = previousHtmlOverflow;
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.scrollbarGutter = previousScrollbarGutter;

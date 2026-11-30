@@ -2,9 +2,9 @@ import React, { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Icon } from "../components/Icon"
 import { Avatar, Button, EmptyState, ErrorBlock, Loading, Modal, useAsync, useToast } from "../components/ui"
-import { POST_REACTIONS, PostCard } from "../components/Posts"
+import { POST_REACTIONS, PostCard, PostReactionControl } from "../components/Posts"
+import AutoplayVideo from "../components/AutoplayVideo"
 import SharePostModal from "../components/SharePostModal"
-import PostReactionIcon from "../components/PostReactionIcon"
 import { videoApi } from "../api/videoApi"
 import { feedApi } from "../api/feedApi"
 import { useAuth } from "../context/AuthContext"
@@ -92,6 +92,7 @@ export default function VideoPage() {
   const [videoToDelete, setVideoToDelete] = useState(null)
   const [deletingVideo, setDeletingVideo] = useState(false)
   const [selectedVideo, setSelectedVideo] = useState(null)
+  const [reactionPickerPostId, setReactionPickerPostId] = useState(null)
   useEffect(() => { const t = setTimeout(() => { setDebounced(query.trim()); setPage(0) }, 300); return () => clearTimeout(t) }, [query])
   const [sort, f] = filter.split(":")
   const { data, loading, error, reload } = useAsync(() => videoApi.list({ q: debounced, sort, filter: f, page, size: 6 }).then((r) => r.data), [debounced, filter, page])
@@ -106,11 +107,20 @@ export default function VideoPage() {
     })
   }, [data, page])
 
-  const patch = (postId, fn) => setCards((cs) => cs.map((c) => (c.video.postId === postId ? fn(c) : c)))
+  const patch = (postId, fn) => setCards((cs) => cs.map((c) => {
+    if (String(c.video.postId) !== String(postId)) return c
+    const next = fn(c)
+    const savedByViewer = next.video?.savedByViewer ?? next.savedByViewer ?? c.savedByViewer
+    return {
+      ...next,
+      savedByViewer,
+      video: { ...next.video, savedByViewer },
+    }
+  }))
   const fail = (err, fb) => toast(getApiErrorMessage(err, fb), "error")
   const selectedCard = cards.find((card) => String(card.video.postId) === String(selectedVideo?.postId))
   const react = async (c, type) => { try { const { data: v } = await feedApi.react(c.video.postId, type); patch(c.video.postId, (x) => ({ ...x, video: v })) } catch (e) { fail(e, "Không thể thả cảm xúc.") } }
-  const save = async (c) => { try { const { data: r } = await videoApi.toggleSave(c.video.postId); patch(c.video.postId, (x) => ({ ...x, savedByViewer: r.saved ?? !x.savedByViewer })); toast(r.saved ? "Đã lưu video." : "Đã bỏ lưu video.") } catch (e) { fail(e, "Không thể lưu video.") } }
+  const save = async (c) => { try { const { data: r } = await videoApi.toggleSave(c.video.postId); const saved = r.saved ?? !c.savedByViewer; patch(c.video.postId, (x) => ({ ...x, savedByViewer: saved, video: { ...x.video, savedByViewer: saved } })); toast(saved ? "Đã lưu video." : "Đã bỏ lưu video.") } catch (e) { fail(e, "Không thể lưu video.") } }
   const follow = async (c) => { try { const { data: r } = await videoApi.toggleFollow(c.video.postId); patch(c.video.postId, (x) => ({ ...x, followingCreator: r.following ?? !x.followingCreator })) } catch (e) { fail(e, "Không thể theo dõi.") } }
   const remove = (card) => setVideoToDelete(card)
   const confirmRemove = async () => {
@@ -149,11 +159,15 @@ export default function VideoPage() {
           const mine = String(v.authorId) === String(user?.userId)
           const picked = POST_REACTIONS.find((r) => r.type === v.viewerReaction)
           return (
-            <article className={i === 0 ? "video-large" : ""} key={v.postId}>
+            <article className={`${i === 0 ? "video-large" : ""}${String(reactionPickerPostId) === String(v.postId) ? " video-reaction-open" : ""}`} key={v.postId}>
               <div className="video-thumb">
-                <button type="button" className="video-open-button" onClick={() => setSelectedVideo({ postId: v.postId, mode: "viewer" })} aria-label={`Phát video của ${v.authorName}`}>
-                  <video src={videoApi.resolveMediaUrl(c.playbackUrl || v.imageUrl)} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                  <span className="video-open-play" aria-hidden="true">▶</span>
+                <button type="button" className="video-open-button" onClick={() => setSelectedVideo({ postId: v.postId, mode: "viewer" })} aria-label={`Mở video của ${v.authorName} toàn màn hình`}>
+                  <AutoplayVideo
+                    className="post-image post-inline-video video-page-inline"
+                    src={videoApi.resolveMediaUrl(c.playbackUrl || v.imageUrl)}
+                    controls={false}
+                    onPlay={() => videoApi.view(v.postId).catch(() => {})}
+                  />
                 </button>
               </div>
               <div className="video-info">
@@ -167,12 +181,13 @@ export default function VideoPage() {
                   : <button type="button" onClick={() => follow(c)} aria-pressed={Boolean(c.followingCreator)} className={`follow-chip${c.followingCreator ? " is-following" : ""}`}><Icon name={c.followingCreator ? "check" : "plus"} size={15} />{c.followingCreator ? "Đang theo dõi" : "Theo dõi"}</button>}
               </div>
               <div className="video-actions">
-                <div className="reaction-control">
-                  <button className={picked || v.likedByViewer ? "active-like" : ""} onClick={() => react(c, picked?.type || "LOVE")}>
-                    {picked ? <PostReactionIcon type={picked.type} size={22} className="reaction-emoji" /> : <Icon name="heart" size={18} />}{v.likeCount > 0 ? v.likeCount : ""}
-                  </button>
-                  <div className="reaction-picker">{POST_REACTIONS.map((r) => <button key={r.type} type="button" title={r.label} onClick={() => react(c, r.type)}><PostReactionIcon type={r.type} size={28} /></button>)}</div>
-                </div>
+                <PostReactionControl
+                  selectedReaction={picked}
+                  active={Boolean(v.viewerReaction || v.likedByViewer)}
+                  onReact={(type) => react(c, type)}
+                  pickerOpen={String(reactionPickerPostId) === String(v.postId)}
+                  onPickerOpenChange={(open) => setReactionPickerPostId(open ? v.postId : null)}
+                />
                 <button type="button" aria-label={`Xem ${(v.comments || []).length} bình luận`} onClick={() => setSelectedVideo({ postId: v.postId, mode: "comments" })}><Icon name="comment" size={18} />{(v.comments || []).length}</button>
                 <button onClick={() => setSharing(c)}><Icon name="share" size={18} />{v.shareCount || 0}</button>
                 <button onClick={() => save(c)}><Icon name="bookmark" size={18} />{c.savedByViewer ? "Đã lưu" : "Lưu"}</button>

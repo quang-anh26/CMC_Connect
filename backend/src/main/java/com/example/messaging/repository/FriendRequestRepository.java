@@ -3,6 +3,7 @@ package com.example.messaging.repository;
 import com.example.messaging.entity.FriendRequest;
 import com.example.messaging.entity.enums.FriendRequestStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -12,6 +13,12 @@ import java.util.Optional;
 public interface FriendRequestRepository extends JpaRepository<FriendRequest, Long> {
 
     List<FriendRequest> findByReceiverUserIdAndStatus(Long receiverId, FriendRequestStatus status);
+
+    @Modifying
+    @Query("UPDATE FriendRequest f SET f.notificationRead = true WHERE f.receiver.userId = :receiverId " +
+            "AND f.status = :status AND (f.notificationRead = false OR f.notificationRead IS NULL)")
+    int markPendingReceivedRead(@Param("receiverId") Long receiverId,
+                                @Param("status") FriendRequestStatus status);
 
     List<FriendRequest> findBySenderUserIdAndStatus(Long senderId, FriendRequestStatus status);
 
