@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useNavigate, useSearchParams } from "react-router-dom"
+import AutoplayVideo from "./AutoplayVideo"
 import { Icon } from "./Icon"
+import SharePostModal from "./SharePostModal"
 import PostReactionIcon from "./PostReactionIcon"
 import { Avatar, Button, Modal, useToast } from "./ui"
 import { feedApi } from "../api/feedApi"
@@ -103,14 +105,15 @@ export function PostReactionControl({
 
 const EMOJIS = ["😀", "😂", "😍", "🥰", "😎", "🤔", "👍", "🎉", "🔥", "❤️", "🙏", "😢"]
 
-function PostMedia({ url, type, short, onOpen }) {
+function PostMedia({ url, type, short, onOpen, postId }) {
   if (!url) return null
   if (isVideoUrl(url, type)) {
     return (
-      <button type="button" className="post-media-btn" onClick={() => onOpen?.(url)} aria-label="Xem video lớn">
-        <video className="post-image" src={videoApi.resolveMediaUrl(mediaUrl(url))} playsInline preload="metadata" />
-        <span className="post-video-play" aria-hidden="true">▶</span>
-      </button>
+      <AutoplayVideo
+        className="post-image post-inline-video"
+        src={videoApi.resolveMediaUrl(mediaUrl(url))}
+        onPlay={() => postId && videoApi.view(postId).catch(() => {})}
+      />
     )
   }
   return (
@@ -488,8 +491,6 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
   const [menuOpen, setMenuOpen] = useState(false)
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
-  const [shareText, setShareText] = useState("")
-  const [busy, setBusy] = useState(false)
   const [reacting, setReacting] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [deletingPost, setDeletingPost] = useState(false)
@@ -592,19 +593,6 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
     }
   }
 
-  const share = async () => {
-    setBusy(true)
-    const res = await run(() => feedApi.share(post.postId, shareText.trim()), "Không thể chia sẻ bài viết.")
-    setBusy(false)
-    if (res) {
-      setShareOpen(false)
-      setShareText("")
-      onChange?.({ ...post, shareCount: (post.shareCount || 0) + 1 })
-      onShared?.(res.data)
-      toast("Đã chia sẻ bài viết.")
-    }
-  }
-
   const remove = () => {
     setMenuOpen(false)
     setDeleteConfirmOpen(true)
@@ -704,7 +692,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
           {(contentOverflows || contentExpanded) && <button type="button" className="post-copy-toggle" onClick={() => setContentExpanded((value) => !value)}>{contentExpanded ? "Ẩn bớt" : "Xem thêm"}</button>}
         </div>
       )}
-      {post.sharedPost ? <SharedPost post={post.sharedPost} onOpen={onOpenSharedPost} /> : <PostMedia url={post.imageUrl} type={post.mediaType} onOpen={() => setViewerOpen(true)} />}
+      {post.sharedPost ? <SharedPost post={post.sharedPost} onOpen={onOpenSharedPost} /> : <PostMedia url={post.imageUrl} type={post.mediaType} postId={post.postId} onOpen={() => setViewerOpen(true)} />}
       <div className="post-meta">
         {(post.likeCount || 0) > 0 && (
           <span className="post-reaction-count">
@@ -741,7 +729,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
               </div>
               {post.content && <p className="post-comments-copy">{post.content}</p>}
               {post.sharedPost ? <div className="post-comments-shared"><SharedPost post={post.sharedPost} onOpen={onOpenSharedPost} /></div> : post.imageUrl && (isVideo
-                ? <video className="post-comments-media" src={videoApi.resolveMediaUrl(mediaUrl(post.imageUrl))} controls playsInline preload="metadata" onPlay={() => videoApi.view(post.postId).catch(() => {})} />
+                ? <AutoplayVideo className="post-comments-media" src={videoApi.resolveMediaUrl(mediaUrl(post.imageUrl))} onPlay={() => videoApi.view(post.postId).catch(() => {})} />
                 : <img className="post-comments-media" src={mediaUrl(post.imageUrl)} alt="Ảnh bài viết" />)}
               <div className="post-viewer-stats">
                 {(post.likeCount || 0) > 0 && <span className="post-viewer-reaction-count"><ReactionIcons reactions={post.reactionSummary || []} />{post.likeCount} lượt cảm xúc</span>}
@@ -762,7 +750,7 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
         <div className={`post-viewer ${post.imageUrl ? "has-media" : "text-only"}`} onClick={closeViewer} role="dialog" aria-modal="true" aria-label="Xem bài viết">
           <button type="button" className="post-viewer-close" aria-label="Đóng" onClick={(event) => { event.stopPropagation(); closeViewer() }}><Icon name="close" size={22} /></button>
           {post.imageUrl && <div className="post-viewer-media" onClick={(e) => e.stopPropagation()}>
-            {isVideo ? <video src={videoApi.resolveMediaUrl(mediaUrl(post.imageUrl))} controls autoPlay playsInline onPlay={() => videoApi.view(post.postId).catch(() => {})} /> : <img src={mediaUrl(post.imageUrl)} alt="Ảnh bài viết phóng to" />}
+            {isVideo ? <AutoplayVideo className="post-viewer-video" src={videoApi.resolveMediaUrl(mediaUrl(post.imageUrl))} onPlay={() => videoApi.view(post.postId).catch(() => {})} /> : <img src={mediaUrl(post.imageUrl)} alt="Ảnh bài viết phóng to" />}
           </div>}
           <aside className="post-viewer-side" onClick={(e) => e.stopPropagation()}>
             <header>
@@ -790,20 +778,14 @@ export function PostCard({ post, meId, onChange, onRemove, onHide, onShared, ope
         </div>,
         document.body
       )}
-      {shareOpen && (
-        <Modal title="Chia sẻ bài viết" close={() => setShareOpen(false)}>
-          <div className="form-grid">
-            <label className="full">
-              Lời nhắn (không bắt buộc)
-              <textarea rows={3} value={shareText} onChange={(e) => setShareText(e.target.value)} placeholder="Bạn nghĩ gì về bài viết này?" />
-            </label>
-          </div>
-          <div className="modal-actions">
-            <Button variant="secondary" onClick={() => setShareOpen(false)}>Hủy</Button>
-            <Button disabled={busy} onClick={share}>Chia sẻ ngay</Button>
-          </div>
-        </Modal>
-      )}
+      {shareOpen && <SharePostModal
+        postId={post.postId}
+        onClose={() => setShareOpen(false)}
+        onHomeShared={(created) => {
+          onChange?.({ ...post, shareCount: (post.shareCount || 0) + 1 })
+          onShared?.(created)
+        }}
+      />}
       {editOpen && (
         <Modal title="Chỉnh sửa bài viết" close={() => !savingEdit && setEditOpen(false)}>
           <div className="form-grid">
