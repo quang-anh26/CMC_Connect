@@ -11,9 +11,11 @@ import java.util.Map;
 public class StoryInteractionResponse {
     Long storyId;
     long reactionCount;
+    long viewCount;
     /** Số lượng theo từng loại: LIKE, LOVE, HAHA, WOW, SAD, ANGRY */
     Map<String, Long> reactionCounts;
     /** Cảm xúc của người đang xem (null nếu chưa chọn) */
     String viewerReaction;
+    List<StoryReactionUserResponse> reactionUsers;
     List<StoryCommentResponse> comments;
 }

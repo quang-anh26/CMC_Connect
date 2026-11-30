@@ -31,7 +31,14 @@ public class StoryInteractionController {
     public ResponseEntity<StoryInteractionResponse> comment(@CurrentUser Long userId,
                                                             @PathVariable Long storyId,
                                                             @RequestBody CreateStoryCommentRequest request) {
-        return ResponseEntity.ok(interactionService.comment(userId, storyId, request.getContent()));
+        return ResponseEntity.ok(interactionService.comment(userId, storyId, request.getContent(), request.getParentCommentId()));
+    }
+
+    @PostMapping("/comments/{commentId}/reaction")
+    public ResponseEntity<StoryInteractionResponse> reactToComment(@CurrentUser Long userId,
+                                                                    @PathVariable Long storyId,
+                                                                    @PathVariable Long commentId) {
+        return ResponseEntity.ok(interactionService.reactToComment(userId, storyId, commentId));
     }
 
     @DeleteMapping("/comments/{commentId}")

@@ -1225,7 +1225,7 @@ export default function GroupDetail({ groupId, commentsOnlyPostId = null, onClos
                         <div className="post-viewer-media" onClick={(event) => event.stopPropagation()}>
                           <GroupPostMedia post={p} viewer />
                         </div>
-                        <aside className="post-viewer-side" onClick={(event) => event.stopPropagation()}>
+                        <aside className={`post-viewer-side${String(reactionPickerPostId) === String(p.postId) ? " reaction-picker-open" : ""}`} onClick={(event) => event.stopPropagation()}>
                           <header>
                             <button type="button" className="profile-avatar-link" aria-label={`Mở trang cá nhân của ${p.authorName}`} onClick={() => navigate(`/profile/${p.authorId}`)}><Avatar name={p.authorName} src={p.authorAvatar} /></button>
                             <div><button type="button" className="profile-identity-link strong" onClick={() => navigate(`/profile/${p.authorId}`)}>{p.authorName}</button><span>{fmt(p.createdAt)} · {group.name}</span></div>
@@ -1243,7 +1243,7 @@ export default function GroupDetail({ groupId, commentsOnlyPostId = null, onClos
                           {p.content && <p className="post-viewer-copy">{p.content}</p>}
                           {p.poll && <div className="group-viewer-poll"><PollCard post={p} canVote={isMember} onVote={votePoll} /></div>}
                           <div className="post-viewer-actions group-comments-actions">
-                            <PostReactionControl selectedReaction={picked} active={Boolean(picked)} disabled={!isMember} onReact={(type) => react(p, type)} showPicker={false} />
+                            <PostReactionControl selectedReaction={picked} active={Boolean(picked)} disabled={!isMember} onReact={(type) => react(p, type)} pickerOpen={String(reactionPickerPostId) === String(p.postId)} onPickerOpenChange={(open) => setReactionPickerPostId(open ? p.postId : null)} />
                             <button type="button" onClick={() => commentListRefs.current[p.postId]?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon name="comment" />Bình luận</button>
                           </div>
                           <div className="post-viewer-stats">
@@ -1287,7 +1287,7 @@ export default function GroupDetail({ groupId, commentsOnlyPostId = null, onClos
                               <span>{comments.length} bình luận</span>
                             </div>
                             <div className="post-viewer-actions group-comments-actions">
-                              <PostReactionControl selectedReaction={picked} active={Boolean(picked)} disabled={!isMember} onReact={(type) => react(p, type)} showPicker={false} />
+                              <PostReactionControl selectedReaction={picked} active={Boolean(picked)} disabled={!isMember} onReact={(type) => react(p, type)} pickerOpen={String(reactionPickerPostId) === String(p.postId)} onPickerOpenChange={(open) => setReactionPickerPostId(open ? p.postId : null)} />
                               <button type="button" onClick={() => commentListRefs.current[p.postId]?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon name="comment" />Bình luận</button>
                             </div>
                             <div className="post-comments-list" ref={(element) => { commentListRefs.current[p.postId] = element }}>

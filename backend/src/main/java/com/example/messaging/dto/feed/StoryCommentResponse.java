@@ -14,4 +14,9 @@ public class StoryCommentResponse {
     String authorAvatar;
     String content;
     LocalDateTime createdAt;
+    Long parentCommentId;
+    Long parentAuthorId;
+    String parentAuthorName;
+    long reactionCount;
+    boolean likedByViewer;
 }

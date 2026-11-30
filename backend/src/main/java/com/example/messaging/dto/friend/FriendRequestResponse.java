@@ -21,4 +21,5 @@ public class FriendRequestResponse {
     private String receiverAvatar;
     private String status;
     private LocalDateTime createdAt;
+    private boolean read;
 }

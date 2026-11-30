@@ -7,6 +7,7 @@ export const friendApi = {
   accept: (id) => axiosClient.post(`/api/friends/requests/${id}/accept`),
   reject: (id) => axiosClient.post(`/api/friends/requests/${id}/reject`),
   received: () => axiosClient.get('/api/friends/requests/received'),
+  markAllReceivedRead: () => axiosClient.post('/api/friends/requests/received/read-all'),
   sent: () => axiosClient.get('/api/friends/requests/sent'),
   accepted: () => axiosClient.get('/api/friends/accepted'),
 }

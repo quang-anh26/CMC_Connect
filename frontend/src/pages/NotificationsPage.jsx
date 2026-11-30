@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react"
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Icon } from "../components/Icon"
 import { Avatar, Button, EmptyState, ErrorBlock, Loading, useToast } from "../components/ui"
@@ -34,11 +34,14 @@ export default function NotificationsPage() {
   const [error, setError] = useState("")
   const [category, setCategory] = useState("all")
   const [busyId, setBusyId] = useState(null)
+  const loadVersion = useRef(0)
   const badge = () => window.dispatchEvent(new Event("cmctalk-notifications-updated"))
 
   const load = useCallback(() => {
-    Promise.allSettled([friendApi.received(), notificationApi.list()])
+    const version = ++loadVersion.current
+    return Promise.allSettled([friendApi.received(), notificationApi.list()])
       .then(([friends, activities]) => {
+        if (version !== loadVersion.current) return
         if (friends.status === "fulfilled" || activities.status === "fulfilled") {
           setData((current) => ({
             friends: friends.status === "fulfilled" ? (friends.value.data || []) : current.friends,
@@ -49,7 +52,7 @@ export default function NotificationsPage() {
           setError(getApiErrorMessage(friends.reason, "Không thể tải thông báo. Vui lòng thử lại."))
         }
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (version === loadVersion.current) setLoading(false) })
   }, [])
   useEffect(() => { load() }, [load])
   useEffect(() => {
@@ -66,7 +69,7 @@ export default function NotificationsPage() {
 
   const items = useMemo(() => [
     ...data.activities.map((n) => ({ id: `a${n.id}`, type: "activity", createdAt: n.createdAt, unread: !n.read, notification: n })),
-    ...data.friends.map((r) => ({ id: `f${r.id}`, type: "friend", createdAt: r.createdAt, unread: true, request: r })),
+    ...data.friends.map((r) => ({ id: `f${r.id}`, type: "friend", createdAt: r.createdAt, unread: !r.read, request: r })),
   ].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)), [data])
 
   const visible = items.filter((i) => {
@@ -111,8 +114,9 @@ export default function NotificationsPage() {
   }, "Không thể xóa thông báo.")
 
   const markAll = () => run("all", async () => {
-    await notificationApi.markAllRead()
-    load(); badge()
+    await Promise.all([notificationApi.markAllRead(), friendApi.markAllReceivedRead()])
+    await load()
+    badge()
   }, "Không thể đánh dấu đã đọc.")
 
   return (
@@ -133,7 +137,7 @@ export default function NotificationsPage() {
               if (item.type === "friend") {
                 const r = item.request
                 return (
-                  <div className="notif-request unread" key={item.id}>
+                  <div className={`notif-request${item.unread ? " unread" : ""}`} key={item.id}>
                     <span className="note-avatar"><button type="button" className="profile-avatar-link" aria-label={`Mở trang cá nhân của ${r.senderDisplayName}`} onClick={() => navigate(`/profile/${r.senderId}`)}><Avatar name={r.senderDisplayName} src={r.senderAvatar} /></button><i><Icon name="users" size={14} /></i></span>
                     <span><button type="button" className="profile-identity-link strong" onClick={() => navigate(`/profile/${r.senderId}`)}>{r.senderDisplayName}</button><p>đã gửi cho bạn lời mời kết bạn · {timeAgo(r.createdAt)}</p></span>
                     <Button disabled={busy} onClick={() => respondFriend(r, true)}>Xác nhận</Button>

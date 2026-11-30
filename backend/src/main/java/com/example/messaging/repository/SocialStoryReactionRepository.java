@@ -8,7 +8,7 @@ import java.util.Optional;
 
 public interface SocialStoryReactionRepository extends JpaRepository<SocialStoryReaction, Long> {
 
-    List<SocialStoryReaction> findByStory_StoryId(Long storyId);
+    List<SocialStoryReaction> findByStory_StoryIdOrderByReactionIdDesc(Long storyId);
 
     Optional<SocialStoryReaction> findByStory_StoryIdAndUser_UserId(Long storyId, Long userId);
 

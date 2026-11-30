@@ -511,7 +511,7 @@ export default function ProfilePage() {
         replacePost(updated)
         setActiveMediaPost((current) => current && String(current.postId) === String(updated.postId) ? { ...current, ...updated } : current)
       }} />}
-      {storyViewer && storyGroups.length > 0 && <StoryViewer groups={storyGroups} startStory={storyViewer} meId={user?.userId} onClose={() => setStoryViewer(null)} onViewed={() => {}} onDeleted={(id) => setStories((list) => list.filter((story) => String(story.storyId) !== String(id)))} />}
+      {storyViewer && storyGroups.length > 0 && <StoryViewer groups={storyGroups} startStory={storyViewer} me={me} meId={user?.userId} onClose={() => setStoryViewer(null)} onViewed={() => {}} onDeleted={(id) => setStories((list) => list.filter((story) => String(story.storyId) !== String(id)))} />}
       {editing && <EditModal profile={p} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); profile.reload(); window.dispatchEvent(new Event("cmctalk-profile-updated")) }} />}
       {removeFriendConfirmOpen && createPortal(
         <div className="friend-remove-confirm-layer" onMouseDown={(event) => event.target === event.currentTarget && !friendActionBusy && setRemoveFriendConfirmOpen(false)}>

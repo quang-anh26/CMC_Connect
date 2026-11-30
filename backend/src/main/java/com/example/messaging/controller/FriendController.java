@@ -51,6 +51,12 @@ public class FriendController {
         return ResponseEntity.ok(friendService.getPendingReceived(userId));
     }
 
+    @PostMapping("/requests/received/read-all")
+    public ResponseEntity<Void> markAllReceivedRead(@CurrentUser Long userId) {
+        friendService.markAllReceivedRead(userId);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/requests/sent")
     public ResponseEntity<List<FriendRequestResponse>> sent(@CurrentUser Long userId) {
         return ResponseEntity.ok(friendService.getPendingSent(userId));
